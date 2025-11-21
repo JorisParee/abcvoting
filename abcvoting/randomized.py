@@ -3,7 +3,8 @@ Functions and classes for randomized voting rules.
 """
 
 import misc as misc
-
+import functools as functools
+import random as random
 
 class WeightedCandidateSet():
     """A set of candidates with associated weights, that is a CandidateSet and a float.
@@ -38,6 +39,10 @@ class WeightedCandidateSet():
 
 
 _VALUES_FOR_COMMITTEE_SORT = ('committee', 'weight')
+
+RANDOMIZATOIN_ALGORITHM_NAMES = {
+    "py-choice": "Python random package choice function",
+}
 
 def sorted_weighted_committees(weighted_committees, sort_by='committee'):
     """Sorts a list of WeightedCandidateSet objects.
@@ -121,4 +126,45 @@ def unweighted_sets_of_candidate_set(weighted_candidate_sets):
     if not all(isinstance(weighted_candidate_set, WeightedCandidateSet) for weighted_candidate_set in weighted_candidate_sets):
         raise ValueError("All elements of weighted_candidate_sets must be of type WeightedCandidateSet.")
     return [unweighted_candidate_set(weighted_candidate_set) for weighted_candidate_set in weighted_candidate_sets]
+
+
+class UnknownRandomizationAlgorithm(ValueError):
+    """
+    Error: unknown randomization algorithm
+
+    Parameters
+    ----------
+        algorithm : str
+            The unknown algorithm.
+    """
+
+    def __init__(self, algorithm):
+        message = f"Algorithm {algorithm} not specified."
+        super().__init__(message)
+
+def get_randomization_algorithm(randomization_algorithm_id, seed=None):
+    """
+    Returns the randomization algorithm function given its name
+    
+    Parameters
+    ----------
+        randomization_algorithm_id : str
+            A string identifying the randomization algorithm.
+            
+    Returns
+    -------
+        function
+        The corresponding randomization algorithm function.
+    """
+
+    if randomization_algorithm_id = "py-rand"
+        if seed is not None:
+            random.seed(seed)
+        return functools.partial(py_sample_fnc)
+    else:
+        raise UnknownRandomizationAlgorithm(randomization_algorithm_id)
+    
+
+def py_sample_fnc(committees, weights, num_samples):
+    return random.choices(committees, weights=weights, k=num_samples)
 
