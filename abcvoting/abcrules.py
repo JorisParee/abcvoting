@@ -28,6 +28,7 @@ from abcvoting.output import output, DETAILS
 from abcvoting import abcrules_gurobi, abcrules_ortools, abcrules_mip, abcrules_pulp, misc, scores
 from abcvoting.misc import str_committees_with_header, header, str_set_of_candidates
 from abcvoting.misc import sorted_committees, CandidateSet
+from abcvoting.randomized import get_randomization_algorithm
 
 try:
     from gmpy2 import mpq
@@ -66,6 +67,12 @@ MAIN_RULE_IDS = [
     "eph",
 ]
 
+RANDOMIZED_RULE_IDS = [
+    "randomized-softmax-equal-shares",
+    #"randomized-softmax-seqphragmen",
+    #"randomized-softmax-gjcr"
+]
+
 # A dictionary containing mapping all valid algorithm identifiers
 # to full names (i.e., descriptions).
 ALGORITHM_NAMES = {
@@ -89,6 +96,7 @@ ALGORITHM_NAMES = {
 
 # The  maximum number of committees that is returned by an ABC voting rule.
 MAX_NUM_OF_COMMITTEES_DEFAULT = None
+MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT = 1000
 
 
 class Rule:
@@ -112,12 +120,15 @@ class Rule:
     )
     _RESOLUTE_VALUES_FOR_OPTIMIZATION_BASED_RULES = (False, True)
     _RESOLUTE_VALUES_FOR_SEQUENTIAL_RULES = (True, False)
+    _RESOLUTE_VALUES_FOR_RANDOMIZED_RULES = (False, True)
 
     def __init__(
         self,
         rule_id,
     ):
         self.rule_id = rule_id
+        self.exaustive_possible = True
+        self.is_randomized = False
         if rule_id == "av":
             self.shortname = "AV"
             self.longname = "Approval Voting (AV)"
@@ -354,6 +365,15 @@ class Rule:
                 self.compute_fct = functools.partial(compute_revseq_thiele_method, scorefct_id)
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_SEQUENTIAL_RULES
+        elif rule_id in RANDOMIZED_RULE_IDS:
+            self.is_randomized = True
+            if rule_id == "randomized-softmax-equal-shares":
+                self.shortname = "softmax-MES"
+                self.longname = "Softmax Method of Equal Shares"
+                self.compute_fct = compute_softmax_equal_shares
+                self.algorithms = ("standard",)
+                self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
+                self.exaustive_possible = True
         else:
             raise UnknownRuleIDError(rule_id)
 
@@ -473,6 +493,50 @@ class Rule:
             raise ValueError(
                 "Parameter `max_num_of_committees` cannot be used when `resolute` is set to True."
             )
+        
+    def verify_randomized_compute_parameters(
+        self,
+        profile,
+        committeesize,
+        algorithm,
+        resolute,
+        randomization_method,
+        randomization_seed,
+        exaustive,
+        max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
+        ):
+        """
+        Basic checks for parameter values when computing a randomized ABC rule.
+        """
+        self.verify_compute_parameters(profile, committeesize, algorithm, resolute, max_num_of_committees)
+
+        if not isinstance(randomization_seed, (int, float, str, bytes, bytearray)) and randomization_seed is not None:
+            raise ValueError(
+                "Parameter `randomziation_seed` must be (int, float, str, bytes, bytearray) or None."
+            )
+        
+        get_randomization_algorithm(randomization_method, randomization_seed)
+        #errors if it cannot find the algorithm
+
+        if max_num_of_committees is None and not exaustive:
+            raise ValueError(
+                "Parameter `max_num_of_committees` cannot be None for randomized rules when exhaustive enumeration is not requested.",
+                "For randomized rules exasiveness can take extremely long so request it specifically"
+            )
+        
+        if exaustive and max_num_of_committees is not None:
+            raise ValueError(
+                "Parameter `max_num_of_committees` must be None when exhaustive enumeration is requested."
+            )
+
+        if exaustive and not self.exaustive_possible:
+            raise ValueError(
+                f"exhaustive enumeration is not possible for rule {self.rule_id}."
+            )
+
+
+        
+
 
 
 class UnknownRuleIDError(ValueError):
@@ -4682,3 +4746,40 @@ def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num
             detailed_info = {}
             return committees[:max_num_of_committees], detailed_info
         remaining_candidates -= set(elimination_cands)
+
+
+def compute_softmax_equal_shares(
+        profile,
+        committeesize,
+        algorithm, #?
+        resolute = False,
+        randomization_method = "py-rand",
+        randomziation_seed = None,
+        exaustive = False,
+        max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
+        ):
+    """
+    Computes the Softmax Method of Equal Shares.
+
+    Uses new version developed by Joris for master thesis.
+    """
+
+    rule_id = "randomized-softmax-equal-shares"
+    rule = Rule(rule_id)
+    if algorithm == "fastest":
+        algorithm = rule.fastest_available_algorithm()
+    rule.verify_randomized_compute_parameters(
+        profile=profile,
+        committeesize=committeesize,
+        algorithm=algorithm,
+        resolute=resolute,
+        max_num_of_committees=max_num_of_committees,
+        randomization_method=randomization_method,
+        randomziation_seed=randomziation_seed,
+        exaustive=exaustive,
+        )
+
+    if algorithm == "standard":
+        return #to be implemented
+    else: 
+        raise UnknownAlgorithm()

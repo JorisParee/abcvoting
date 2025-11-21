@@ -156,10 +156,14 @@ def get_randomization_algorithm(randomization_algorithm_id, seed=None):
         function
         The corresponding randomization algorithm function.
     """
+    if randomization_algorithm_id not in RANDOMIZATOIN_ALGORITHM_NAMES:
+        raise UnknownRandomizationAlgorithm(randomization_algorithm_id)
 
-    if randomization_algorithm_id = "py-rand"
+    if randomization_algorithm_id == "py-choice":
         if seed is not None:
             random.seed(seed)
+        else:
+            random.seed()
         return functools.partial(py_sample_fnc)
     else:
         raise UnknownRandomizationAlgorithm(randomization_algorithm_id)
