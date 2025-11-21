@@ -374,6 +374,8 @@ class Rule:
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exaustive_possible = True
+            else:
+                raise UnknownRuleIDError(rule_id)
         else:
             raise UnknownRuleIDError(rule_id)
 
@@ -518,24 +520,26 @@ class Rule:
         get_randomization_algorithm(randomization_method, randomization_seed)
         #errors if it cannot find the algorithm
 
-        if max_num_of_committees is None and not exaustive:
+        if exaustive and not self.exaustive_possible:
+            raise ValueError(
+                f"exhaustive enumeration is not possible for rule {self.rule_id}."
+            )
+
+        if resolute and exaustive:
+            raise ValueError(
+                "Parameter `resolute` must be False when `exaustive` is set to True."
+            )
+
+        if not resolute and max_num_of_committees is None and not exaustive:
             raise ValueError(
                 "Parameter `max_num_of_committees` cannot be None for randomized rules when exhaustive enumeration is not requested.",
-                "For randomized rules exasiveness can take extremely long so request it specifically"
+                "For randomized rules exasiveness can take extremely long so request it specifically by setting exaustive True"
             )
         
         if exaustive and max_num_of_committees is not None:
             raise ValueError(
                 "Parameter `max_num_of_committees` must be None when exhaustive enumeration is requested."
             )
-
-        if exaustive and not self.exaustive_possible:
-            raise ValueError(
-                f"exhaustive enumeration is not possible for rule {self.rule_id}."
-            )
-
-
-        
 
 
 
