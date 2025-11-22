@@ -1,5 +1,6 @@
 from abcvoting import abcrules, misc
 from abcvoting.preferences import Profile, Voter
+from abcvoting.randomized import str_sets_of_weighted_committees
 
 
 
@@ -17,8 +18,22 @@ result1 = abcrules.compute(
     profile= profile1, 
     committeesize= committee_size1,
     #result=expectedResult1[rule_id],
+    resolute = False,
+    max_num_of_committees = 3)
+
+print(str_sets_of_weighted_committees(result1))
+
+result2 = abcrules.compute(
+    rule_id= rule_id, 
+    profile= profile1, 
+    committeesize= committee_size1,
+    #result=expectedResult1[rule_id],
     resolute = True,
     max_num_of_committees = None)
 
-if (result1 not in expectedResult1[rule_id]):
-    print("Test 1 failed")
+if (result2 not in expectedResult1[rule_id]):
+    print("Test 2failed")
+    print(result2)
+else:
+    print("Test 2 passed")
+    print(result2)

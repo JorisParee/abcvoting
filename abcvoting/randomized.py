@@ -2,9 +2,10 @@
 Functions and classes for randomized voting rules.
 """
 
-import misc as misc
+import abcvoting.misc as misc
 import functools as functools
 import random as random
+from collections import Counter
 
 class WeightedCandidateSet():
     """A set of candidates with associated weights, that is a CandidateSet and a float.
@@ -31,7 +32,7 @@ class WeightedCandidateSet():
             self.candidateSet = misc.CandidateSet(candidates)
 
     def __str__(self):
-        return f"(w {self.weight}: {self.candidateSet.str_with_names()}"
+        return f"(w {self.weight}: {self.candidateSet.str_with_names()})"
     
     def str_with_names(self, cand_names=None):
         return f"(w {self.weight}: {self.candidateSet.str_with_names(cand_names=cand_names)})"
@@ -164,11 +165,11 @@ def get_randomization_algorithm(randomization_algorithm_id, seed=None):
             random.seed(seed)
         else:
             random.seed()
-        return functools.partial(py_sample_fnc)
+        return py_sample_fnc
     else:
         raise UnknownRandomizationAlgorithm(randomization_algorithm_id)
     
 
-def py_sample_fnc(committees, weights, num_samples):
-    return random.choices(committees, weights=weights, k=num_samples)
-
+def py_sample_fnc(candidates, weights, num_samples):
+    choices = random.choices(candidates, weights=weights, k=num_samples)
+    return [(candidate, Counter(choices)[candidate]) for candidate in candidates]

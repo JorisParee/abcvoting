@@ -28,7 +28,7 @@ from abcvoting.output import output, DETAILS
 from abcvoting import abcrules_gurobi, abcrules_ortools, abcrules_mip, abcrules_pulp, misc, scores
 from abcvoting.misc import str_committees_with_header, header, str_set_of_candidates
 from abcvoting.misc import sorted_committees, CandidateSet
-from abcvoting.randomized import get_randomization_algorithm
+from abcvoting.randomized import get_randomization_algorithm, WeightedCandidateSet, sorted_weighted_committees
 
 try:
     from gmpy2 import mpq
@@ -4755,9 +4755,9 @@ def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num
 def compute_softmax_equal_shares(
         profile,
         committeesize,
-        algorithm, #?
+        algorithm = "fastest",
         resolute = False,
-        randomization_method = "py-rand",
+        randomization_method = "py-choice",
         randomziation_seed = None,
         exaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
@@ -4779,11 +4779,143 @@ def compute_softmax_equal_shares(
         resolute=resolute,
         max_num_of_committees=max_num_of_committees,
         randomization_method=randomization_method,
-        randomziation_seed=randomziation_seed,
+        randomization_seed=randomziation_seed,
         exaustive=exaustive,
         )
 
+    sample_size = 1 if resolute else max_num_of_committees
+
+    return _softmax_equal_shares_algorithm(
+        profile=profile,
+        committeesize=committeesize,
+        algorithm=algorithm,
+        resolute=resolute,
+        randomization_method=randomization_method,
+        randomziation_seed=randomziation_seed,
+        sample_size=sample_size,
+    )
+
+def _softmax_equal_shares_algorithm(
+        profile,
+        committeesize,
+        algorithm,
+        resolute,
+        randomization_method,
+        randomziation_seed,
+        sample_size,
+):
+    
+    def _equal_shares_get_min_q(profile, budget, cand, division):
+        rich = {v for v, voter in enumerate(profile) if cand in voter.approved}
+        poor = set()
+        while len(rich) > 0:
+            poor_budget = sum(budget[v] for v in poor)
+            _q = division(1 - poor_budget, sum(profile[v].weight for v in rich))
+            if algorithm == "float-fractions":
+                # due to float imprecision, values very close to `q` count as `q`
+                new_poor = {
+                    v
+                    for v in rich
+                    if budget[v] < _q * profile[v].weight
+                    and not misc.isclose(budget[v], _q * profile[v].weight)
+                }
+            else:
+                new_poor = {v for v in rich if budget[v] < _q * profile[v].weight}
+            if len(new_poor) == 0:
+                return _q
+            rich -= new_poor
+            poor.update(new_poor)
+        return None  # not sufficient budget available
+
+    def _softmax_equal_shares_sample(
+        profile,
+        committeesize,
+        random_func,
+        sample_size,
+    ):
+        #can be extended with other division options
+        division = Fraction  # using Python built-in fractions
+
+        #Voter weights are not implemented
+        start_budget = {vi: division(committeesize, len(profile)) for vi, voter in enumerate(profile)}
+
+        committee_budget_sample_pairs = [(tuple(), start_budget, sample_size)]
+        winning_committees = []
+
+        #loop over the slack levels
+        for l in reversed(range(1,committeesize+1)):
+            #TODO combine committee,budget pairs and sum their sample sizes
+
+            #loop over all committee, budget pairs with their sample size
+            while committee_budget_sample_pairs:
+                (committee, budget, num_samples) = committee_budget_sample_pairs.pop()
+                
+                available_candidates = [cand for cand in profile.candidates if cand not in committee]
+                min_q = {}
+                for next_cand in available_candidates:
+                    #calculate the min q for this candidate same as normal equal shares
+                    q = _equal_shares_get_min_q(profile, budget, next_cand, division)
+                    if q is not None:
+                        min_q[next_cand] = q
+
+                if len(min_q) > 0: # one or more candidates are affordable
+                    # choose those candidates that are within the slack
+                    #TODO set their chances to 1 for now. update with a chance function
+                    allowed_cands, weights = zip(*[(cand, 1) for cand, q in min_q.items() if q <= division(1, l) ])
+
+                    if len(allowed_cands) == 0:
+                        #no candidates within slack, skip to next slack level
+                        continue
+                    
+                    choices = random_func(allowed_cands, weights, num_samples)
+                    for (next_cand, next_sample) in choices:
+                        if next_sample == 0:
+                            continue
+                        new_committee = committee + (next_cand,)
+
+                        new_budget = dict(budget)
+                        for v, voter in enumerate(profile):
+                            if next_cand in voter.approved:
+                                new_budget[v] -= min(budget[v], min_q[next_cand])
+
+                        if len(new_committee) == committeesize:
+                            winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
+                        else:
+                            committee_budget_sample_pairs.append((new_committee, new_budget, next_sample))
+
+                else:
+                    winning_committees.append(WeightedCandidateSet(committee, num_samples))
+
+        return winning_committees
+
+    def _softmax_equal_shares_exaustive(
+        profile,
+        committeesize,
+    ):
+        return
+    
+    
     if algorithm == "standard":
-        return #to be implemented
+        if sample_size is None:
+            winning_committees = _softmax_equal_shares_exaustive(
+                profile=profile,
+                committeesize=committeesize,
+            )
+        else:
+            winning_committees = _softmax_equal_shares_sample(
+                profile=profile,
+                committeesize=committeesize,
+                random_func = get_randomization_algorithm(
+                    randomization_algorithm_id = randomization_method,
+                    seed = randomziation_seed,
+                    ),
+                sample_size = sample_size,
+                )
     else: 
         raise UnknownAlgorithm()
+    
+    if resolute:
+        return winning_committees[0].candidateSet
+    else:
+        return sorted_weighted_committees(winning_committees, sort_by= "weight")
+    
