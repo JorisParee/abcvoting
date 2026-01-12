@@ -63,7 +63,7 @@ fail_under = 0
 [tool.black]
 # https://black.readthedocs.io/en/stable/pyproject_toml.html
 line-length = 99
-target-version = ['py38']
+target-version = ['py312']
 exclude = '''
 (
   /(

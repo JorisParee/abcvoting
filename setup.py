@@ -72,10 +72,10 @@ setuptools.setup(
     project_urls={"Bug Tracker": "https://github.com/martinlackner/abcvoting/issues"},
     license="MIT License",
     classifiers=[
-        "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
-        "Programming Language :: Python :: 3.10",
-        "Programming Language :: Python :: 3.11",
+        # "Programming Language :: Python :: 3",
+        # "Programming Language :: Python :: 3.9",
+        # "Programming Language :: Python :: 3.10",
+        # "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "License :: OSI Approved :: MIT License",
@@ -83,7 +83,7 @@ setuptools.setup(
         "Intended Audience :: Science/Research",
     ],
     packages=["abcvoting"],
-    python_requires=">=3.8",
+    python_requires=">=3.12",
     setup_requires=["wheel"],
     install_requires=[
         "networkx[default]>=2.6.3",

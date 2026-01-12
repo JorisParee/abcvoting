@@ -29,6 +29,11 @@ from abcvoting import abcrules_gurobi, abcrules_ortools, abcrules_mip, abcrules_
 from abcvoting.misc import str_committees_with_header, header, str_set_of_candidates
 from abcvoting.misc import sorted_committees, CandidateSet
 from abcvoting.randomized import get_randomization_algorithm, WeightedCandidateSet, sorted_weighted_committees, combined_weighted_committees
+from abcvoting.preferences import Profile
+from collections.abc import Callable
+from typing import TypeVar
+
+type Candidate = int
 
 try:
     from gmpy2 import mpq
@@ -4938,4 +4943,58 @@ def _softmax_equal_shares_algorithm(
         return winning_committees[0].candidateSet
     else:
         return sorted_weighted_committees(winning_committees, sort_by= "weight")
+
+T = TypeVar("T")
+def _softmax_branching_algorithm(
+        start_situation: T,
+        odds_calculator: Callable[[tuple, T, float], dict[Candidate, float]],
+        update_situation: Callable[[Profile, T, Candidate], T | None],
+
+        randomization_function: Callable[[list[Candidate], list[float]], list[Candidate]],
+        sample_size: float | None,
+
+        profile: Profile,
+        committeesize: int,
+
+) -> list[WeightedCandidateSet]:
+    committee_situation_sample_pairs: list[tuple[tuple, T, float]] = [(tuple(), start_situation, sample_size)]
+    winning_committees: list[WeightedCandidateSet] = []
+
+    while committee_situation_sample_pairs:
+        (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
+
+        available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
+        odds: list[tuple[Candidate, float]] = []
+        for next_cand in available_candidates:
+            #calculate the odds for this candidate
+            odds.append((next_cand, odds_calculator(profile, situation, next_cand)))
+        odds = [item for item in odds if item[1] > 0]
+
+        if len(odds) == 0:
+            winning_committees.append(WeightedCandidateSet(committee, num_samples))
+            continue
+
+        candidates, weights = zip(*odds.items())
+        choices: list[tuple[Candidate, float]] = []
+        if num_samples is None:
+            choices = odds
+        else:
+            choices = randomization_function(candidates, weights, num_samples)
+
+        for (next_cand, next_sample) in choices:
+            if next_sample == 0:
+                continue
+
+            new_committee = committee + (next_cand,)
+            if len(new_committee) == committeesize:
+                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
+
+            new_situation = update_situation(profile, situation, next_cand)
+            if new_situation == None:
+                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
+            else:
+                #Could optimize by combining identical situations here
+                committee_situation_sample_pairs.append((new_committee, new_situation, next_sample))
+
+    return combined_weighted_committees(winning_committees)
     
