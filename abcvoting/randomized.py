@@ -69,7 +69,32 @@ def sorted_weighted_committees(weighted_committees, sort_by='committee'):
     if sort_by == 'committee':
         return sorted(weighted_committees, key=lambda x: x.candidateSet)
     else:  # sort_by == 'weight'
-        return sorted(weighted_committees, key=lambda x: x.weight)
+        return sorted(weighted_committees, key=lambda x: x.weight, reverse= True)
+
+def combined_weighted_committees(weighted_committees):
+    """Combines weights of identical CandidateSets in a list of WeightedCandidateSet objects.
+
+    Parameters
+    ----------
+    weighted_committees : list of WeightedCandidateSet
+        A list of WeightedCandidateSet objects.
+
+    Returns
+    -------
+    list of WeightedCandidateSet
+        A list of WeightedCandidateSet objects with combined weights for identical CandidateSets.
+    """
+
+    combined_dict = {}
+    for wc in weighted_committees:
+        candset = frozenset(wc.candidateSet)
+        if candset in combined_dict:
+            combined_dict[candset] += wc.weight
+        else:
+            combined_dict[candset] = wc.weight
+
+    return [WeightedCandidateSet(set(cand_set), weight) for cand_set, weight in combined_dict.items()]
+    
 
 
 def str_sets_of_weighted_committees(weighted_committees, cand_names=None):

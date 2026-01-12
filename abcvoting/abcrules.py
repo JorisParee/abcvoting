@@ -28,7 +28,7 @@ from abcvoting.output import output, DETAILS
 from abcvoting import abcrules_gurobi, abcrules_ortools, abcrules_mip, abcrules_pulp, misc, scores
 from abcvoting.misc import str_committees_with_header, header, str_set_of_candidates
 from abcvoting.misc import sorted_committees, CandidateSet
-from abcvoting.randomized import get_randomization_algorithm, WeightedCandidateSet, sorted_weighted_committees
+from abcvoting.randomized import get_randomization_algorithm, WeightedCandidateSet, sorted_weighted_committees, combined_weighted_committees
 
 try:
     from gmpy2 import mpq
@@ -4827,6 +4827,21 @@ def _softmax_equal_shares_algorithm(
             poor.update(new_poor)
         return None  # not sufficient budget available
 
+    def _combine_committee_budgets_sample_pairs(committee_budget_sample_pairs):
+        combined = {}
+        for (committee, budget, num_samples) in committee_budget_sample_pairs:
+            key = (committee, tuple(sorted(budget.items())))
+            if key in combined:
+                combined[key] += num_samples
+            else:
+                combined[key] = num_samples
+        result = []
+        for (committee, budget_tuple), num_samples in combined.items():
+            budget = {vi: b for vi, b in budget_tuple}
+            result.append((committee, budget, num_samples))
+        return result
+
+
     def _softmax_equal_shares_sample(
         profile,
         committeesize,
@@ -4845,6 +4860,8 @@ def _softmax_equal_shares_algorithm(
         #loop over the slack levels
         for l in reversed(range(1,committeesize+1)):
             #TODO combine committee,budget pairs and sum their sample sizes
+
+
 
             #loop over all committee, budget pairs with their sample size
             while committee_budget_sample_pairs:
@@ -4886,7 +4903,8 @@ def _softmax_equal_shares_algorithm(
                 else:
                     winning_committees.append(WeightedCandidateSet(committee, num_samples))
 
-        return winning_committees
+                
+        return combined_weighted_committees(winning_committees)
 
     def _softmax_equal_shares_exaustive(
         profile,
@@ -4914,6 +4932,8 @@ def _softmax_equal_shares_algorithm(
     else: 
         raise UnknownAlgorithm()
     
+    if not winning_committees:
+        return []
     if resolute:
         return winning_committees[0].candidateSet
     else:
