@@ -32,6 +32,7 @@ from abcvoting.randomized import get_randomization_algorithm, WeightedCandidateS
 from abcvoting.preferences import Profile
 from collections.abc import Callable
 from typing import TypeVar
+import copy
 
 type Candidate = int
 
@@ -4757,6 +4758,64 @@ def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num
         remaining_candidates -= set(elimination_cands)
 
 
+T = TypeVar("T")
+def softmax_branching_algorithm(
+        start_situation: T,
+        odds_calculator: Callable[[tuple, T, float], dict[Candidate, float]],
+        update_situation: Callable[[Profile, T, Candidate], T | None],
+
+        randomization_function: Callable[[list[Candidate], list[float]], list[Candidate]],
+        sample_size: float | None,
+
+        profile: Profile,
+        committeesize: int,
+
+) -> list[WeightedCandidateSet]:
+    committee_situation_sample_pairs: list[tuple[tuple, T, float]] = [(tuple(), start_situation, sample_size)]
+    winning_committees: list[WeightedCandidateSet] = []
+
+    while committee_situation_sample_pairs:
+        (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
+
+        available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
+        odds: list[tuple[Candidate, float]] = []
+        for next_cand in available_candidates:
+            #calculate the odds for this candidate
+            odds.append((next_cand, odds_calculator(profile, situation, next_cand)))
+        odds = [item for item in odds if item[1] > 0]
+
+        if len(odds) == 0:
+            winning_committees.append(WeightedCandidateSet(committee, num_samples))
+            continue
+
+        candidates, weights = zip(*odds.items())
+        choices: list[tuple[Candidate, float]] = []
+        if num_samples is None:
+            choices = odds
+        else:
+            choices = randomization_function(candidates, weights, num_samples)
+
+        for (next_cand, next_sample) in choices:
+            if next_sample == 0:
+                continue
+
+            new_committee = committee + (next_cand,)
+            if len(new_committee) == committeesize:
+                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
+
+            new_situation = update_situation(profile, situation, next_cand)
+            if new_situation == None:
+                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
+            else:
+                #Could optimize by combining identical situations here
+                committee_situation_sample_pairs.append((new_committee, new_situation, next_sample))
+
+    return combined_weighted_committees(winning_committees)
+
+
+
+
+
 def compute_softmax_equal_shares(
         profile,
         committeesize,
@@ -4809,131 +4868,109 @@ def _softmax_equal_shares_algorithm(
         randomziation_seed,
         sample_size,
 ):
-    
-    def _equal_shares_get_min_q(profile, budget, cand, division):
-        rich = {v for v, voter in enumerate(profile) if cand in voter.approved}
-        poor = set()
+    type budgetSituation = tuple[int, dict[int, float]]
+    start_budgets: budgetSituation = (committeesize, {vi: 1.0 for vi, voter in enumerate(profile)})
+
+    #can be extended with other division options
+    division = Fraction  # using Python built-in fractions
+
+    def _get_min_rho(
+            profile: Profile, budgets: dict[int, float], cand: Candidate
+            ) -> float | None:
+        rich: set[int] = {v for v, voter in enumerate(profile) if cand in voter.approved}
+        poor: set[int] = set()
         while len(rich) > 0:
-            poor_budget = sum(budget[v] for v in poor)
+            poor_budget = sum(budgets[v] for v in poor)
             _q = division(1 - poor_budget, sum(profile[v].weight for v in rich))
             if algorithm == "float-fractions":
                 # due to float imprecision, values very close to `q` count as `q`
                 new_poor = {
                     v
                     for v in rich
-                    if budget[v] < _q * profile[v].weight
-                    and not misc.isclose(budget[v], _q * profile[v].weight)
+                    if budgets[v] < _q * profile[v].weight
+                    and not misc.isclose(budgets[v], _q * profile[v].weight)
                 }
             else:
-                new_poor = {v for v in rich if budget[v] < _q * profile[v].weight}
+                new_poor = {v for v in rich if budgets[v] < _q * profile[v].weight}
             if len(new_poor) == 0:
                 return _q
             rich -= new_poor
             poor.update(new_poor)
         return None  # not sufficient budget available
 
-    def _combine_committee_budgets_sample_pairs(committee_budget_sample_pairs):
-        combined = {}
-        for (committee, budget, num_samples) in committee_budget_sample_pairs:
-            key = (committee, tuple(sorted(budget.items())))
-            if key in combined:
-                combined[key] += num_samples
-            else:
-                combined[key] = num_samples
-        result = []
-        for (committee, budget_tuple), num_samples in combined.items():
-            budget = {vi: b for vi, b in budget_tuple}
-            result.append((committee, budget, num_samples))
-        return result
+    # def _combine_committee_budgets_sample_pairs(committee_budget_sample_pairs):
+    #     combined = {}
+    #     for (committee, budget, num_samples) in committee_budget_sample_pairs:
+    #         key = (committee, tuple(sorted(budget.items())))
+    #         if key in combined:
+    #             combined[key] += num_samples
+    #         else:
+    #             combined[key] = num_samples
+    #     result = []
+    #     for (committee, budget_tuple), num_samples in combined.items():
+    #         budget = {vi: b for vi, b in budget_tuple}
+    #         result.append((committee, budget, num_samples))
+    #     return result
 
+    def _calculate_probabilities(
+            profile: Profile, budgetsSituation: budgetSituation, candidates: list[Candidate]
+            ) -> list[tuple[Candidate, float]]:
+        budgets: dict[int, float] = budgetsSituation[1]
+        l = budgetsSituation[0]
 
-    def _softmax_equal_shares_sample(
-        profile,
-        committeesize,
-        random_func,
-        sample_size,
-    ):
-        #can be extended with other division options
-        division = Fraction  # using Python built-in fractions
+        #calculate the probabilities for each candidate based on their min q and the slack level l
+        available_candidates = [cand for cand in candidates]
+        candidates_rho = []
+        for next_cand in available_candidates:
+            #calculate the min q for this candidate same as normal equal shares
+            q = _get_min_rho(profile, budgets, next_cand)
+            if q is None:
+                continue
+            
+            if q <= division(1, l):
+                candidates_rho.append((next_cand, q))
 
-        #Voter weights are not implemented
-        start_budget = {vi: division(committeesize, len(profile)) for vi, voter in enumerate(profile)}
+        return candidates_rho
 
-        committee_budget_sample_pairs = [(tuple(), start_budget, sample_size)]
-        winning_committees = []
+    def _update_budgets(
+            profile: Profile,budgetsSituation: budgetSituation, chosen_cand: Candidate | None
+            ) -> budgetSituation | None:
+        budgets: dict[int, float] = budgetsSituation[1]
+        l = budgetsSituation[0]
 
-        #loop over the slack levels
-        for l in reversed(range(1,committeesize+1)):
-            #TODO combine committee,budget pairs and sum their sample sizes
+        if chosen_cand is None:
+            if l == 1:
+                return None
+            return (l - 1, budgets)
 
+        rho = _get_min_rho(profile, budgets, chosen_cand)
+        if rho is None:
+            raise RuntimeError("Chosen candidate is not affordable, cannot calculate new budgets.")
 
-
-            #loop over all committee, budget pairs with their sample size
-            while committee_budget_sample_pairs:
-                (committee, budget, num_samples) = committee_budget_sample_pairs.pop()
-                
-                available_candidates = [cand for cand in profile.candidates if cand not in committee]
-                min_q = {}
-                for next_cand in available_candidates:
-                    #calculate the min q for this candidate same as normal equal shares
-                    q = _equal_shares_get_min_q(profile, budget, next_cand, division)
-                    if q is not None:
-                        min_q[next_cand] = q
-
-                if len(min_q) > 0: # one or more candidates are affordable
-                    # choose those candidates that are within the slack
-                    #TODO set their chances to 1 for now. update with a chance function
-                    allowed_cands, weights = zip(*[(cand, 1) for cand, q in min_q.items() if q <= division(1, l) ])
-
-                    if len(allowed_cands) == 0:
-                        #no candidates within slack, skip to next slack level
-                        continue
-                    
-                    choices = random_func(allowed_cands, weights, num_samples)
-                    for (next_cand, next_sample) in choices:
-                        if next_sample == 0:
-                            continue
-                        new_committee = committee + (next_cand,)
-
-                        new_budget = dict(budget)
-                        for v, voter in enumerate(profile):
-                            if next_cand in voter.approved:
-                                new_budget[v] -= min(budget[v], min_q[next_cand])
-
-                        if len(new_committee) == committeesize:
-                            winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
-                        else:
-                            committee_budget_sample_pairs.append((new_committee, new_budget, next_sample))
-
-                else:
-                    winning_committees.append(WeightedCandidateSet(committee, num_samples))
-
-                
-        return combined_weighted_committees(winning_committees)
-
-    def _softmax_equal_shares_exaustive(
-        profile,
-        committeesize,
-    ):
-        return
+        new_budget = budgets
+        for v, voter in enumerate(profile):
+            if chosen_cand in voter.approved:
+                new_budget[v] -= min(budgets[v], rho)
+        return (l, new_budget)
     
-    
+    def _template_softmax_equal_shares():
+        return functools.partial(
+            softmax_branching_algorithm,
+            start_situation = start_budgets,
+            odds_calculator = _calculate_probabilities,
+            update_situation = _update_budgets,
+        )
+
     if algorithm == "standard":
-        if sample_size is None:
-            winning_committees = _softmax_equal_shares_exaustive(
-                profile=profile,
-                committeesize=committeesize,
-            )
-        else:
-            winning_committees = _softmax_equal_shares_sample(
-                profile=profile,
-                committeesize=committeesize,
-                random_func = get_randomization_algorithm(
-                    randomization_algorithm_id = randomization_method,
-                    seed = randomziation_seed,
-                    ),
-                sample_size = sample_size,
-                )
+        winning_committees = _template_softmax_equal_shares()(
+            profile=profile,
+            committeesize=committeesize,
+            randomization_function = get_randomization_algorithm(
+                randomization_algorithm_id = randomization_method,
+                seed = randomziation_seed,
+                ),
+            sample_size = sample_size,
+        )
     else: 
         raise UnknownAlgorithm()
     
@@ -4941,13 +4978,13 @@ def _softmax_equal_shares_algorithm(
         return []
     if resolute:
         return winning_committees[0].candidateSet
-    else:
-        return sorted_weighted_committees(winning_committees, sort_by= "weight")
+    return sorted_weighted_committees(winning_committees, sort_by= "weight")
+
 
 T = TypeVar("T")
-def _softmax_branching_algorithm(
+def softmax_branching_algorithm(
         start_situation: T,
-        odds_calculator: Callable[[tuple, T, float], dict[Candidate, float]],
+        odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, float]]],
         update_situation: Callable[[Profile, T, Candidate], T | None],
 
         randomization_function: Callable[[list[Candidate], list[float]], list[Candidate]],
@@ -4964,32 +5001,29 @@ def _softmax_branching_algorithm(
         (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
 
         available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
-        odds: list[tuple[Candidate, float]] = []
-        for next_cand in available_candidates:
-            #calculate the odds for this candidate
-            odds.append((next_cand, odds_calculator(profile, situation, next_cand)))
+        odds: list[tuple[Candidate, float]] = odds_calculator(profile, situation, available_candidates)
         odds = [item for item in odds if item[1] > 0]
 
         if len(odds) == 0:
             winning_committees.append(WeightedCandidateSet(committee, num_samples))
             continue
 
-        candidates, weights = zip(*odds.items())
+        candidates, weights = zip(*odds)
         choices: list[tuple[Candidate, float]] = []
         if num_samples is None:
             choices = odds
         else:
             choices = randomization_function(candidates, weights, num_samples)
+            choices = [item for item in choices if item[1] > 0]
 
         for (next_cand, next_sample) in choices:
-            if next_sample == 0:
-                continue
 
             new_committee = committee + (next_cand,)
             if len(new_committee) == committeesize:
                 winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
+                continue
 
-            new_situation = update_situation(profile, situation, next_cand)
+            new_situation = update_situation(profile, copy.deepcopy(situation), next_cand)
             if new_situation == None:
                 winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
             else:
