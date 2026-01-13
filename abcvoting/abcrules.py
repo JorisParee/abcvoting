@@ -4761,7 +4761,7 @@ def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num
 T = TypeVar("T")
 def softmax_branching_algorithm(
         start_situation: T,
-        odds_calculator: Callable[[tuple, T, float], dict[Candidate, float]],
+        odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, float]]],
         update_situation: Callable[[Profile, T, Candidate], T | None],
 
         randomization_function: Callable[[list[Candidate], list[float]], list[Candidate]],
@@ -4778,43 +4778,40 @@ def softmax_branching_algorithm(
         (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
 
         available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
-        odds: list[tuple[Candidate, float]] = []
-        for next_cand in available_candidates:
-            #calculate the odds for this candidate
-            odds.append((next_cand, odds_calculator(profile, situation, next_cand)))
+        odds: list[tuple[Candidate, float]] = odds_calculator(profile, situation, available_candidates)
         odds = [item for item in odds if item[1] > 0]
 
         if len(odds) == 0:
             winning_committees.append(WeightedCandidateSet(committee, num_samples))
             continue
 
-        candidates, weights = zip(*odds.items())
+        candidates, weights = zip(*odds)
         choices: list[tuple[Candidate, float]] = []
         if num_samples is None:
             choices = odds
         else:
             choices = randomization_function(candidates, weights, num_samples)
+            choices = [item for item in choices if item[1] > 0]
 
         for (next_cand, next_sample) in choices:
-            if next_sample == 0:
-                continue
 
             new_committee = committee + (next_cand,)
             if len(new_committee) == committeesize:
                 winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
+                continue
 
-            new_situation = update_situation(profile, situation, next_cand)
+            new_situation = update_situation(profile, copy.deepcopy(situation), next_cand)
             if new_situation == None:
                 winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
             else:
                 #Could optimize by combining identical situations here
-                committee_situation_sample_pairs.append((new_committee, new_situation, next_sample))
+                match = [index for index, (c, s, _) in enumerate(committee_situation_sample_pairs) if c == new_committee and s == new_situation]
+                if match:
+                    committee_situation_sample_pairs[match[0]][2] += next_sample
+                else:
+                    committee_situation_sample_pairs.append((new_committee, new_situation, next_sample))
 
     return combined_weighted_committees(winning_committees)
-
-
-
-
 
 def compute_softmax_equal_shares(
         profile,
@@ -4898,20 +4895,6 @@ def _softmax_equal_shares_algorithm(
             poor.update(new_poor)
         return None  # not sufficient budget available
 
-    # def _combine_committee_budgets_sample_pairs(committee_budget_sample_pairs):
-    #     combined = {}
-    #     for (committee, budget, num_samples) in committee_budget_sample_pairs:
-    #         key = (committee, tuple(sorted(budget.items())))
-    #         if key in combined:
-    #             combined[key] += num_samples
-    #         else:
-    #             combined[key] = num_samples
-    #     result = []
-    #     for (committee, budget_tuple), num_samples in combined.items():
-    #         budget = {vi: b for vi, b in budget_tuple}
-    #         result.append((committee, budget, num_samples))
-    #     return result
-
     def _calculate_probabilities(
             profile: Profile, budgetsSituation: budgetSituation, candidates: list[Candidate]
             ) -> list[tuple[Candidate, float]]:
@@ -4981,54 +4964,5 @@ def _softmax_equal_shares_algorithm(
     return sorted_weighted_committees(winning_committees, sort_by= "weight")
 
 
-T = TypeVar("T")
-def softmax_branching_algorithm(
-        start_situation: T,
-        odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, float]]],
-        update_situation: Callable[[Profile, T, Candidate], T | None],
 
-        randomization_function: Callable[[list[Candidate], list[float]], list[Candidate]],
-        sample_size: float | None,
-
-        profile: Profile,
-        committeesize: int,
-
-) -> list[WeightedCandidateSet]:
-    committee_situation_sample_pairs: list[tuple[tuple, T, float]] = [(tuple(), start_situation, sample_size)]
-    winning_committees: list[WeightedCandidateSet] = []
-
-    while committee_situation_sample_pairs:
-        (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
-
-        available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
-        odds: list[tuple[Candidate, float]] = odds_calculator(profile, situation, available_candidates)
-        odds = [item for item in odds if item[1] > 0]
-
-        if len(odds) == 0:
-            winning_committees.append(WeightedCandidateSet(committee, num_samples))
-            continue
-
-        candidates, weights = zip(*odds)
-        choices: list[tuple[Candidate, float]] = []
-        if num_samples is None:
-            choices = odds
-        else:
-            choices = randomization_function(candidates, weights, num_samples)
-            choices = [item for item in choices if item[1] > 0]
-
-        for (next_cand, next_sample) in choices:
-
-            new_committee = committee + (next_cand,)
-            if len(new_committee) == committeesize:
-                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
-                continue
-
-            new_situation = update_situation(profile, copy.deepcopy(situation), next_cand)
-            if new_situation == None:
-                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
-            else:
-                #Could optimize by combining identical situations here
-                committee_situation_sample_pairs.append((new_committee, new_situation, next_sample))
-
-    return combined_weighted_committees(winning_committees)
     
