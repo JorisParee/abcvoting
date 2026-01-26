@@ -77,7 +77,7 @@ MAIN_RULE_IDS = [
 
 RANDOMIZED_RULE_IDS = [
     "randomized-softmax-equal-shares",
-    #"randomized-softmax-seqphragmen",
+    "randomized-softmax-sequential-phragmen"
     #"randomized-softmax-gjcr"
 ]
 
@@ -379,6 +379,13 @@ class Rule:
                 self.shortname = "softmax-MES"
                 self.longname = "Softmax Method of Equal Shares"
                 self.compute_fct = compute_softmax_equal_shares
+                self.algorithms = ("standard",)
+                self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
+                self.exaustive_possible = True
+            elif rule_id == "randomized-softmax-sequential-phragmen":
+                self.shortname = "softmax-seq-phragmen"
+                self.longname = "Softmax Sequential Phragmén"
+                self.compute_fct = compute_softmax_seq_phragmen
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exaustive_possible = True
@@ -4978,6 +4985,165 @@ def _softmax_equal_shares_algorithm(
         return winning_committees[0].candidateSet
     return sorted_weighted_committees(winning_committees, sort_by= "weight")
 
+def compute_softmax_seq_phragmen(
+        profile,
+        committeesize,
+        algorithm = "fastest",
+        resolute = False,
+        randomization_method = "py-choice",
+        randomziation_seed = None,
+        exaustive = False,
+        max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
+        ) -> list[CandidateSet] | CandidateSet:
+    """
+    Computes the Softmax Sequental Phragmen.
+
+    Uses new version developed by Joris for master thesis.
+    """
+
+    rule_id = "randomized-softmax-sequential-phragmen"
+    rule = Rule(rule_id=rule_id)
+    if algorithm == "fastest":
+        algorithm = rule.fastest_available_algorithm()
+    rule.verify_randomized_compute_parameters(
+        profile=profile,
+        committeesize=committeesize,
+        algorithm=algorithm,
+        resolute=resolute,
+        max_num_of_committees=max_num_of_committees,
+        randomization_method=randomization_method,
+        randomization_seed=randomziation_seed,
+        exaustive=exaustive,
+        )
+
+    sample_size = 1 if resolute else max_num_of_committees
+
+    return _softmax_seq_phragmen(
+        profile=profile,
+        committeesize=committeesize,
+        algorithm=algorithm,
+        resolute=resolute,
+        randomization_method=randomization_method,
+        randomziation_seed=randomziation_seed,
+        sample_size=sample_size,
+    )
+
+
+type LoadSituation = tuple[int, list[Fraction], dict[int, float]]
+
+def _softmax_seq_phragmen(
+        profile: Profile,
+        committeesize,
+        algorithm,
+        resolute,
+        randomization_method,
+        randomziation_seed,
+        sample_size,
+)-> list[CandidateSet] | CandidateSet:
+    #can be extended with other division options
+    division = Fraction  # using Python built-in fractions
+
+    load_levels_minimal = [division(committeesize, len(profile))]
+    load_levels_small = [division(committeesize, len(profile)), -1 ]
+    load_levels_all = [division(l, len(profile)) for l in range(1, committeesize * len(profile) + 1)]
+
+
+    start_loads: LoadSituation = (0, load_levels_all, {vi: 0.0 for vi, voter in enumerate(profile)})
+
+
+    def _get_min_load_phragmen(
+            profile: Profile, loadSituation: LoadSituation, cand: Candidate
+            ) -> float | None:
+        loads: dict[int, float] = loadSituation[2]
+        l: Fraction = loadSituation[1][loadSituation[0]]
+        
+        contributers: set[int] = {v for v, voter in enumerate(profile) if cand in voter.approved}
+
+        _s = (1 + sum(loads[v] for v in contributers))/ len(contributers)
+        if (_s > l):
+            return None
+
+        while len(contributers) > 0:
+            _s = (1 + sum(loads[v] for v in contributers)) / sum(profile[v].weight for v in contributers)
+            not_contributing = {v for v in contributers if loads[v] > _s }# * profile[v].weight}
+            if len(not_contributing) == 0:
+                return _s
+            contributers -= not_contributing
+        return None  # not sufficient budget available
+
+    def _calculate_probabilities(
+            profile: Profile, loadSituation: LoadSituation, candidates: list[Candidate]
+            ) -> list[tuple[Candidate, float]]:
+        loads: dict[int, float] = loadSituation[2]
+        levels: list[Fraction] = loadSituation[1]
+        l: Fraction = levels[loadSituation[0]]
+
+        #calculate the probabilities for each candidate based on their min q and the slack level l
+        available_candidates = [cand for cand in candidates]
+        candidates_s: list[tuple[Candidate, float]] = []
+        for next_cand in available_candidates:
+            #calculate the min q for this candidate same as normal equal shares
+            s = _get_min_load_phragmen(profile, (loadSituation[0], levels, loads), next_cand)
+            if s is None:
+                continue
+            
+            if s <= l:
+                candidates_s.append((next_cand, s))
+
+        return candidates_s
+
+    def _update_loads(
+            profile: Profile, loadSituation: LoadSituation, chosen_cand: Candidate | None
+            ) -> LoadSituation | None:
+        loads: dict[int, float] = loadSituation[2]
+        levels: list[Fraction] = loadSituation[1]
+        l = levels[loadSituation[0]]
+
+        if chosen_cand is None:
+            if loadSituation[0] == len(levels) - 1:
+                return None
+            return (loadSituation[0] + 1, levels, loads)
+
+        _s = _get_min_load_phragmen(profile=profile, loadSituation=loadSituation, cand=chosen_cand)
+        if _s is None:
+            raise RuntimeError("Chosen candidate is not affordable, cannot calculate new budgets.")
+
+        new_loads = loads
+        for v, voter in enumerate(profile):
+            if chosen_cand in voter.approved:
+                new_loads[v] += max(loads[v], _s)
+        return (loadSituation[0], levels, new_loads)
+    
+    def _template_softmax_equal_shares():
+        return functools.partial(
+            softmax_branching_algorithm,
+            start_situation = start_loads,
+            odds_calculator = _calculate_probabilities,
+            update_situation = _update_loads,
+        )
+
+    if algorithm == "standard":
+        winning_committees = _template_softmax_equal_shares()(
+            profile=profile,
+            committeesize=committeesize,
+            randomization_function = get_randomization_algorithm(
+                randomization_algorithm_id = randomization_method,
+                seed = randomziation_seed,
+                ),
+            sample_size = sample_size,
+        )
+    else: 
+        raise UnknownAlgorithm(rule_id="randomized-softmax-sequential-phragmen", algorithm=algorithm)
+    
+    if not winning_committees:
+        return []
+    if resolute:
+        return winning_committees[0].candidateSet
+    return sorted_weighted_committees(winning_committees, sort_by= "weight")
+
+
+
+    
 
 
     
