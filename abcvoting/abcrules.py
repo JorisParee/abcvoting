@@ -33,11 +33,13 @@ from abcvoting.preferences import Profile
 from collections.abc import Callable
 from typing import TypeVar
 import copy
+from typing import no_type_check
+
 
 type Candidate = int
 
 try:
-    from gmpy2 import mpq
+    from gmpy2 import mpq # type: ignore
 except ImportError:
     mpq = None
 
@@ -381,7 +383,7 @@ class Rule:
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exaustive_possible = True
             else:
-                raise UnknownRuleIDError(rule_id)
+                raise UnknownRuleIDError(rule_id=rule_id)
         else:
             raise UnknownRuleIDError(rule_id)
 
@@ -2857,7 +2859,7 @@ def _greedy_monroe_algorithm(profile, committeesize):
     detailed_info = {"remaining_voters": remaining_voters, "assignment": assignment}
     return sorted_committees([committee]), detailed_info
 
-
+@no_type_check
 def compute_seqphragmen(
     profile,
     committeesize,
@@ -2992,7 +2994,7 @@ def compute_seqphragmen(
 
     return sorted_committees(committees)
 
-
+@no_type_check
 def _seqphragmen_resolute(
     profile, committeesize, algorithm, start_load=None, partial_committee=None
 ):
@@ -3233,14 +3235,14 @@ def compute_rule_x(
         completion=completion,
     )
 
-
+@no_type_check
 def compute_equal_shares(
     profile,
     committeesize,
     algorithm="fastest",
     resolute=True,
     max_num_of_committees=MAX_NUM_OF_COMMITTEES_DEFAULT,
-    completion="seqphragmen",
+    completion: str | None ="seqphragmen",
 ):
     """
     Compute winning committees with the Method of Equal Shares (aka Rule X).
@@ -3450,7 +3452,7 @@ def _equal_shares_algorithm(
     algorithm,
     resolute,
     max_num_of_committees=None,
-    completion="seqphragmen",
+    completion: str | None ="seqphragmen",
     per_voter_budget=None,
 ):
     """Algorithm for the Method of Equal Shares."""
@@ -3486,6 +3488,7 @@ def _equal_shares_algorithm(
             min_entries = [cand for cand in dictx.keys() if dictx[cand] == min(dictx.values())]
         return min_entries
 
+    @no_type_check
     def phragmen_phase(_committee, _budget):
         # translate budget to loads
         start_load = [-_budget[v] / profile[v].weight for v in range(len(profile))]
@@ -3515,6 +3518,7 @@ def _equal_shares_algorithm(
         detailed_info["phragmen_phase"] = detailed_info_phragmen
         # after filling the remaining spots these committees have size `committeesize`
 
+    @no_type_check
     def av_phase(_committee):
         num_missing = committeesize - len(_committee)
         for _ in range(committeesize):
@@ -4705,6 +4709,7 @@ def compute_eph(
     return sorted_committees(committees)
 
 
+@no_type_check
 def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num_of_committees):
     """Algorithm for computing the "E Pluribus Hugo" (EPH) voting rule."""
 
@@ -4757,15 +4762,16 @@ def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num
             return committees[:max_num_of_committees], detailed_info
         remaining_candidates -= set(elimination_cands)
 
+#-------------------------------------------------------
 
 T = TypeVar("T")
 def softmax_branching_algorithm(
         start_situation: T,
         odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, float]]],
-        update_situation: Callable[[Profile, T, Candidate], T | None],
+        update_situation: Callable[[Profile, T, Candidate | None], T | None],
 
-        randomization_function: Callable[[list[Candidate], list[float]], list[Candidate]],
-        sample_size: float | None,
+        randomization_function: Callable[[list[Candidate], list[float], float], list[tuple[Candidate, float]]],
+        sample_size: int,
 
         profile: Profile,
         committeesize: int,
@@ -4773,6 +4779,19 @@ def softmax_branching_algorithm(
 ) -> list[WeightedCandidateSet]:
     committee_situation_sample_pairs: list[tuple[tuple, T, float]] = [(tuple(), start_situation, sample_size)]
     winning_committees: list[WeightedCandidateSet] = []
+
+    def _continue_with_situation(committee, situation, sample):
+        if situation == None:
+            winning_committees.append(WeightedCandidateSet(committee, sample))
+        else:
+            #Could optimize by combining identical situations here
+            match_index = [index for index, (c, s, _) in enumerate(committee_situation_sample_pairs) if c == committee and s == situation]
+            if match_index:
+                a, b, c = committee_situation_sample_pairs[match_index[0]]
+                committee_situation_sample_pairs[match_index[0]] = (a, b, c + sample)
+            else:
+                committee_situation_sample_pairs.append((committee, situation, sample))
+
 
     while committee_situation_sample_pairs:
         (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
@@ -4782,10 +4801,13 @@ def softmax_branching_algorithm(
         odds = [item for item in odds if item[1] > 0]
 
         if len(odds) == 0:
-            winning_committees.append(WeightedCandidateSet(committee, num_samples))
+            new_situation = update_situation(profile, copy.deepcopy(situation), None)
+            _continue_with_situation(committee=committee, situation=new_situation, sample=num_samples)
             continue
 
-        candidates, weights = zip(*odds)
+
+        candidates: list[Candidate] = [item[0] for item in odds]
+        weights: list[float] = [item[1] for item in odds]
         choices: list[tuple[Candidate, float]] = []
         if num_samples is None:
             choices = odds
@@ -4801,15 +4823,7 @@ def softmax_branching_algorithm(
                 continue
 
             new_situation = update_situation(profile, copy.deepcopy(situation), next_cand)
-            if new_situation == None:
-                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
-            else:
-                #Could optimize by combining identical situations here
-                match = [index for index, (c, s, _) in enumerate(committee_situation_sample_pairs) if c == new_committee and s == new_situation]
-                if match:
-                    committee_situation_sample_pairs[match[0]][2] += next_sample
-                else:
-                    committee_situation_sample_pairs.append((new_committee, new_situation, next_sample))
+            _continue_with_situation(committee=new_committee, situation=new_situation, sample=next_sample)
 
     return combined_weighted_committees(winning_committees)
 
@@ -4856,6 +4870,8 @@ def compute_softmax_equal_shares(
         sample_size=sample_size,
     )
 
+
+type BudgetSituation = tuple[int, dict[int, float]]
 def _softmax_equal_shares_algorithm(
         profile,
         committeesize,
@@ -4865,8 +4881,7 @@ def _softmax_equal_shares_algorithm(
         randomziation_seed,
         sample_size,
 ):
-    type budgetSituation = tuple[int, dict[int, float]]
-    start_budgets: budgetSituation = (committeesize, {vi: 1.0 for vi, voter in enumerate(profile)})
+    start_budgets: BudgetSituation = (committeesize, {vi: 1.0 for vi, voter in enumerate(profile)})
 
     #can be extended with other division options
     division = Fraction  # using Python built-in fractions
@@ -4878,7 +4893,7 @@ def _softmax_equal_shares_algorithm(
         poor: set[int] = set()
         while len(rich) > 0:
             poor_budget = sum(budgets[v] for v in poor)
-            _q = division(1 - poor_budget, sum(profile[v].weight for v in rich))
+            _q = (1 - poor_budget) / sum(profile[v].weight for v in rich)
             if algorithm == "float-fractions":
                 # due to float imprecision, values very close to `q` count as `q`
                 new_poor = {
@@ -4896,7 +4911,7 @@ def _softmax_equal_shares_algorithm(
         return None  # not sufficient budget available
 
     def _calculate_probabilities(
-            profile: Profile, budgetsSituation: budgetSituation, candidates: list[Candidate]
+            profile: Profile, budgetsSituation: BudgetSituation, candidates: list[Candidate]
             ) -> list[tuple[Candidate, float]]:
         budgets: dict[int, float] = budgetsSituation[1]
         l = budgetsSituation[0]
@@ -4916,8 +4931,8 @@ def _softmax_equal_shares_algorithm(
         return candidates_rho
 
     def _update_budgets(
-            profile: Profile,budgetsSituation: budgetSituation, chosen_cand: Candidate | None
-            ) -> budgetSituation | None:
+            profile: Profile,budgetsSituation: BudgetSituation, chosen_cand: Candidate | None
+            ) -> BudgetSituation | None:
         budgets: dict[int, float] = budgetsSituation[1]
         l = budgetsSituation[0]
 
@@ -4955,7 +4970,7 @@ def _softmax_equal_shares_algorithm(
             sample_size = sample_size,
         )
     else: 
-        raise UnknownAlgorithm()
+        raise UnknownAlgorithm("randomized-softmax-equal-shares", algorithm)
     
     if not winning_committees:
         return []

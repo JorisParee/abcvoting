@@ -6,6 +6,10 @@ import abcvoting.misc as misc
 import functools as functools
 import random as random
 from collections import Counter
+from collections.abc import Callable
+
+type Candidate = int
+
 
 class WeightedCandidateSet():
     """A set of candidates with associated weights, that is a CandidateSet and a float.
@@ -168,7 +172,10 @@ class UnknownRandomizationAlgorithm(ValueError):
         message = f"Algorithm {algorithm} not specified."
         super().__init__(message)
 
-def get_randomization_algorithm(randomization_algorithm_id, seed=None):
+def get_randomization_algorithm(randomization_algorithm_id, seed=None
+    ) -> Callable[
+        [list[Candidate], list[float], float],
+        list[tuple[Candidate, float]]]:
     """
     Returns the randomization algorithm function given its name
     
@@ -195,6 +202,8 @@ def get_randomization_algorithm(randomization_algorithm_id, seed=None):
         raise UnknownRandomizationAlgorithm(randomization_algorithm_id)
     
 
-def py_sample_fnc(candidates, weights, num_samples):
-    choices = random.choices(candidates, weights=weights, k=num_samples)
+def py_sample_fnc(candidates: list[Candidate], weights: list[float], num_samples: float
+        ) -> list[tuple[Candidate, float]]:
+    num_samples = int(num_samples)
+    choices = random.choices(population=candidates, weights=weights, k=num_samples)
     return [(candidate, Counter(choices)[candidate]) for candidate in candidates]
