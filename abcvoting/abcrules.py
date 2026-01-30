@@ -31,7 +31,7 @@ from abcvoting.misc import sorted_committees, CandidateSet
 from abcvoting.randomized import get_randomization_algorithm, WeightedCandidateSet, sorted_weighted_committees, combined_weighted_committees
 from abcvoting.preferences import Profile
 from collections.abc import Callable
-from typing import TypeVar
+from typing import Literal, TypeVar
 import copy
 from typing import no_type_check
 
@@ -4781,10 +4781,10 @@ def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num
 T = TypeVar("T")
 def softmax_branching_algorithm(
         start_situation: T,
-        odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, float]]],
+        odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, Fraction]]],
         update_situation: Callable[[Profile, T, Candidate | None], T | None],
 
-        randomization_function: Callable[[list[Candidate], list[float], int], list[tuple[Candidate, int]]] | None,
+        randomization_function: Callable[[list[Candidate], list[Fraction], int], list[tuple[Candidate, int]]] | None,
         total_sample_size: int | None,
 
         profile: Profile,
@@ -4794,10 +4794,10 @@ def softmax_branching_algorithm(
     if total_sample_size is not None and randomization_function is None:
         raise ValueError("If sample_size is not None, randomization_function must be provided.")
 
-    committee_situation_sample_pairs: list[tuple[CandidateSet, T, int | float]] = [(CandidateSet(), start_situation, 1 if total_sample_size is None else total_sample_size)]
+    committee_situation_sample_pairs: list[tuple[CandidateSet, T, int | Fraction]] = [(CandidateSet(), start_situation, 1 if total_sample_size is None else total_sample_size)]
     winning_committees: list[WeightedCandidateSet] = []
 
-    def _continue_with_situation(committee: CandidateSet, situation: T | None, sample: int | float):
+    def _continue_with_situation(committee: CandidateSet, situation: T | None, sample: int | Fraction):
         if situation == None:
             winning_committees.append(WeightedCandidateSet(committee, sample))
         else:
@@ -4809,7 +4809,7 @@ def softmax_branching_algorithm(
             else:
                 committee_situation_sample_pairs.append((committee, situation, sample))
 
-    def _normalize_weights(weights: list[float]) -> list[float]:
+    def _normalize_weights(weights: list[Fraction]) -> list[Fraction]:
         total_weight = sum(weights)
         if total_weight == 0:
             return weights
@@ -4819,7 +4819,7 @@ def softmax_branching_algorithm(
         (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
 
         available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
-        odds: list[tuple[Candidate, float]] = odds_calculator(profile, situation, available_candidates)
+        odds: list[tuple[Candidate, Fraction]] = odds_calculator(profile, situation, available_candidates)
         odds = [item for item in odds if item[1] > 0]
 
         if len(odds) == 0:
@@ -4829,17 +4829,17 @@ def softmax_branching_algorithm(
 
 
         candidates: list[Candidate] = [item[0] for item in odds]
-        weights: list[float] = [item[1] for item in odds]
+        weights: list[Fraction] = [item[1] for item in odds]
         weights = _normalize_weights(weights)
-        choices: list[tuple[Candidate, float | int]] = []
+        choices: list[tuple[Candidate, Fraction | int]] = []
         if total_sample_size is None:
-            exaustive_choices: list[tuple[Candidate, float]] = [(c, w * num_samples) for (c, w) in zip(candidates, weights)]
+            exaustive_choices: list[tuple[Candidate, Fraction | int]] = [(c, w * num_samples) for (c, w) in zip(candidates, weights)]
             choices = exaustive_choices
         elif randomization_function is None:
             raise ValueError("If not exaustive, randomization_function must be provided.")
         elif isinstance(num_samples, int):
             choiceslist: list[tuple[Candidate, int]] = randomization_function(candidates, weights, num_samples)
-            sampled_choices: list[tuple[Candidate, int | float]] = [item for item in choiceslist if item[1] > 0]
+            sampled_choices: list[tuple[Candidate, int | Fraction]] = [item for item in choiceslist if item[1] > 0]
             choices = sampled_choices
         else:
             raise ValueError("If not exaustive, sample_size must be an integer.")
@@ -4901,7 +4901,7 @@ def compute_softmax_equal_shares(
     )
 
 
-type BudgetSituation = tuple[int, dict[int, float]]
+type BudgetSituation = tuple[int, dict[int, Fraction]]
 def _softmax_equal_shares_algorithm(
         profile,
         committeesize,
@@ -4911,31 +4911,23 @@ def _softmax_equal_shares_algorithm(
         randomziation_seed,
         sample_size,
 ):
-    start_budgets: BudgetSituation = (committeesize, {vi: 1.0 for vi, voter in enumerate(profile)})
+    start_budgets: BudgetSituation = (committeesize, {vi: Fraction(1) for vi, voter in enumerate(profile)})
 
     #can be extended with other division options
     division = Fraction  # using Python built-in fractions
 
     def _get_min_rho(
             profile: Profile, 
-            budgets: dict[int, float], 
+            budgets: dict[int, Fraction], 
             cand: Candidate
-            ) -> float | None:
+            ) -> Fraction | None:
         rich: set[int] = {v for v, voter in enumerate(profile) if cand in voter.approved}
         poor: set[int] = set()
         while len(rich) > 0:
-            poor_budget = sum(budgets[v] for v in poor)
-            _q = (1 - poor_budget) / sum(profile[v].weight for v in rich)
-            if algorithm == "float-fractions":
-                # due to float imprecision, values very close to `q` count as `q`
-                new_poor = {
-                    v
-                    for v in rich
-                    if budgets[v] < _q * profile[v].weight
-                    and not misc.isclose(budgets[v], _q * profile[v].weight)
-                }
-            else:
-                new_poor = {v for v in rich if budgets[v] < _q * profile[v].weight}
+            poor_budget: Fraction | Literal[0] = sum(budgets[v] for v in poor)
+            _q: Fraction = Fraction(1 - poor_budget, sum(profile[v].weight for v in rich))
+            new_poor = {v for v in rich if budgets[v] < _q * profile[v].weight}
+            
             if len(new_poor) == 0:
                 return _q
             rich -= new_poor
@@ -4946,8 +4938,8 @@ def _softmax_equal_shares_algorithm(
             profile: Profile, 
             budgetsSituation: BudgetSituation, 
             candidates: list[Candidate]
-            ) -> list[tuple[Candidate, float]]:
-        budgets: dict[int, float] = budgetsSituation[1]
+            ) -> list[tuple[Candidate, Fraction]]:
+        budgets: dict[int, Fraction] = budgetsSituation[1]
         l = budgetsSituation[0]
 
         #calculate the probabilities for each candidate based on their min q and the slack level l
@@ -4955,7 +4947,7 @@ def _softmax_equal_shares_algorithm(
         candidates_rho = []
         for next_cand in available_candidates:
             #calculate the min q for this candidate same as normal equal shares
-            q = _get_min_rho(profile, budgets, next_cand)
+            q: Fraction | None = _get_min_rho(profile, budgets, next_cand)
             if q is None:
                 continue
             
@@ -4969,7 +4961,7 @@ def _softmax_equal_shares_algorithm(
             budgetsSituation: BudgetSituation, 
             chosen_cand: Candidate | None
             ) -> BudgetSituation | None:
-        budgets: dict[int, float] = budgetsSituation[1]
+        budgets: dict[int, Fraction] = budgetsSituation[1]
         l = budgetsSituation[0]
 
         if chosen_cand is None:
@@ -5058,7 +5050,7 @@ def compute_softmax_seq_phragmen(
     )
 
 
-type LoadSituation = tuple[int, list[Fraction], dict[int, float]]
+type LoadSituation = tuple[int, list[Fraction], dict[int, Fraction]]
 
 def _softmax_seq_phragmen(
         profile: Profile,
@@ -5077,7 +5069,7 @@ def _softmax_seq_phragmen(
     load_levels_all = [division(l, len(profile)) for l in range(1, committeesize * len(profile) + 1)]
 
 
-    start_loads: LoadSituation = (0, load_levels_all, {vi: 0.0 for vi, voter in enumerate(profile)})
+    start_loads: LoadSituation = (0, load_levels_all, {vi: Fraction(0) for vi, voter in enumerate(profile)})
 
 
     def _get_min_load_phragmen(
@@ -5085,8 +5077,8 @@ def _softmax_seq_phragmen(
             loadSituation: 
             LoadSituation, 
             cand: Candidate
-            ) -> float | None:
-        loads: dict[int, float] = loadSituation[2]
+            ) -> Fraction | None:
+        loads: dict[int, Fraction] = loadSituation[2]
         l: Fraction = loadSituation[1][loadSituation[0]]
         
         contributers: set[int] = {v for v, voter in enumerate(profile) if cand in voter.approved}
@@ -5096,7 +5088,7 @@ def _softmax_seq_phragmen(
             return None
 
         while len(contributers) > 0:
-            _s = (1 + sum(loads[v] for v in contributers)) / sum(profile[v].weight for v in contributers)
+            _s = Fraction(1 + sum(loads[v] for v in contributers), sum(profile[v].weight for v in contributers))
             not_contributing = {v for v in contributers if loads[v] > _s }# * profile[v].weight}
             if len(not_contributing) == 0:
                 return _s
@@ -5107,14 +5099,14 @@ def _softmax_seq_phragmen(
             profile: Profile, 
             loadSituation: LoadSituation, 
             candidates: list[Candidate]
-            ) -> list[tuple[Candidate, float]]:
-        loads: dict[int, float] = loadSituation[2]
+            ) -> list[tuple[Candidate, Fraction]]:
+        loads: dict[int, Fraction] = loadSituation[2]
         levels: list[Fraction] = loadSituation[1]
         l: Fraction = levels[loadSituation[0]]
 
         #calculate the probabilities for each candidate based on their min q and the slack level l
         available_candidates = [cand for cand in candidates]
-        candidates_s: list[tuple[Candidate, float]] = []
+        candidates_s: list[tuple[Candidate, Fraction]] = []
         for next_cand in available_candidates:
             #calculate the min q for this candidate same as normal equal shares
             s = _get_min_load_phragmen(profile, (loadSituation[0], levels, loads), next_cand)
@@ -5131,7 +5123,7 @@ def _softmax_seq_phragmen(
             loadSituation: LoadSituation, 
             chosen_cand: Candidate | None
             ) -> LoadSituation | None:
-        loads: dict[int, float] = loadSituation[2]
+        loads: dict[int, Fraction] = loadSituation[2]
         levels: list[Fraction] = loadSituation[1]
         l = levels[loadSituation[0]]
 
@@ -5261,19 +5253,19 @@ def _softmax_gjcr(
             profile: Profile, 
             gjcr_situation: Gjcr_situation, 
             candidates: list[Candidate]
-            ) -> list[tuple[Candidate, float]]:
+            ) -> list[tuple[Candidate, Fraction]]:
         level_index = gjcr_situation[0]
         levels = gjcr_situation[1]
 
         #calculate the probabilities for each candidate based on their ncl and the slack level l
         available_candidates = [cand for cand in candidates]
-        candidates_ncl: list[tuple[Candidate, float]] = []
+        candidates_ncl: list[tuple[Candidate, Fraction]] = []
         for next_cand in available_candidates:
             ncl = _calculate_ncl(profile=profile, 
                                  gjcr_situation=gjcr_situation, 
                                  cand=next_cand)
             if ncl > levels[level_index]:
-                candidates_ncl.append((next_cand, ncl))
+                candidates_ncl.append((next_cand, Fraction(ncl)))
 
         #TODO normalize to probabilities, but have a max in the bottom probability part.
         

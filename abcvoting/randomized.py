@@ -2,6 +2,9 @@
 Functions and classes for randomized voting rules.
 """
 
+from fractions import Fraction
+from typing import Literal
+
 import abcvoting.misc as misc
 import functools as functools
 import random as random
@@ -176,7 +179,7 @@ class UnknownRandomizationAlgorithm(ValueError):
 
 def get_randomization_algorithm(randomization_algorithm_id, seed=None
     ) -> Callable[
-        [list[Candidate], list[float], int],
+        [list[Candidate], list[Fraction], int],
         list[tuple[Candidate, int]]]:
     """
     Returns the randomization algorithm function given its name
@@ -208,7 +211,7 @@ def get_randomization_algorithm(randomization_algorithm_id, seed=None
 
 def py_sample_fnc(
         candidates: list[Candidate], 
-        weights: list[float], 
+        weights: list[Fraction], 
         num_samples: int
         ) -> list[tuple[Candidate, int]]:
     choices = random.choices(population=candidates, weights=weights, k=num_samples)
@@ -217,7 +220,7 @@ def py_sample_fnc(
 
 def apportion_largest_remainder_normalized(
     candidates: list[Candidate],
-    weights: list[float],
+    weights: list[Fraction],
     num_samples: int
 ) -> list[tuple[Candidate, int]]:
     """
@@ -234,12 +237,13 @@ def apportion_largest_remainder_normalized(
     """
     n: int = len(weights)
 
-    total_entitlement: float = sum(weights)
-    if total_entitlement <= 0:
+    total_entitlement: Fraction | Literal[0]  = sum(weights)
+    if total_entitlement <= 0 or total_entitlement == Literal[0]:
         raise ValueError("Total entitlement must be positive.")
+    
 
     # Normalize to quotas
-    quotas: list[float] = [
+    quotas: list[Fraction] = [
         (entitlement * num_samples) / total_entitlement
         for entitlement in weights
     ]
@@ -248,7 +252,7 @@ def apportion_largest_remainder_normalized(
     seats: list[int] = [math.floor(q) for q in quotas]
 
     # Fractional remainders
-    remainders: list[float] = [
+    remainders: list[Fraction] = [
         q - f for q, f in zip(quotas, seats)
     ]
     remaining: int = num_samples - sum(seats)
