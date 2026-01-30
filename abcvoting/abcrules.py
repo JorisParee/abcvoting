@@ -4784,17 +4784,20 @@ def softmax_branching_algorithm(
         odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, float]]],
         update_situation: Callable[[Profile, T, Candidate | None], T | None],
 
-        randomization_function: Callable[[list[Candidate], list[float], float], list[tuple[Candidate, float]]],
-        sample_size: int,
+        randomization_function: Callable[[list[Candidate], list[float], int], list[tuple[Candidate, int]]] | None,
+        total_sample_size: int | None,
 
         profile: Profile,
         committeesize: int,
 
 ) -> list[WeightedCandidateSet]:
-    committee_situation_sample_pairs: list[tuple[tuple, T, float]] = [(tuple(), start_situation, sample_size)]
+    if total_sample_size is not None and randomization_function is None:
+        raise ValueError("If sample_size is not None, randomization_function must be provided.")
+
+    committee_situation_sample_pairs: list[tuple[CandidateSet, T, int | float]] = [(CandidateSet(), start_situation, 1 if total_sample_size is None else total_sample_size)]
     winning_committees: list[WeightedCandidateSet] = []
 
-    def _continue_with_situation(committee, situation, sample):
+    def _continue_with_situation(committee: CandidateSet, situation: T | None, sample: int | float):
         if situation == None:
             winning_committees.append(WeightedCandidateSet(committee, sample))
         else:
@@ -4822,16 +4825,22 @@ def softmax_branching_algorithm(
 
         candidates: list[Candidate] = [item[0] for item in odds]
         weights: list[float] = [item[1] for item in odds]
-        choices: list[tuple[Candidate, float]] = []
-        if num_samples is None:
-            choices = odds
+        choices: list[tuple[Candidate, float | int]] = []
+        if total_sample_size is None:
+            exaustive_choices: list[tuple[Candidate, float]] = odds
+            choices = exaustive_choices
+        elif randomization_function is None:
+            raise ValueError("If not exaustive, randomization_function must be provided.")
+        elif isinstance(num_samples, int):
+            choiceslist: list[tuple[Candidate, int]] = randomization_function(candidates, weights, num_samples)
+            sampled_choices: list[tuple[Candidate, int | float]] = [item for item in choiceslist if item[1] > 0]
+            choices = sampled_choices
         else:
-            choices = randomization_function(candidates, weights, num_samples)
-            choices = [item for item in choices if item[1] > 0]
+            raise ValueError("If not exaustive, sample_size must be an integer.")
 
         for (next_cand, next_sample) in choices:
 
-            new_committee = committee + (next_cand,)
+            new_committee = CandidateSet(committee.union({next_cand}))
             if len(new_committee) == committeesize:
                 winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
                 continue
@@ -4987,7 +4996,7 @@ def _softmax_equal_shares_algorithm(
                 randomization_algorithm_id = randomization_method,
                 seed = randomziation_seed,
                 ),
-            sample_size = sample_size,
+            total_sample_size = sample_size,
         )
     else: 
         raise UnknownAlgorithm("randomized-softmax-equal-shares", algorithm)
@@ -5150,7 +5159,7 @@ def _softmax_seq_phragmen(
                 randomization_algorithm_id = randomization_method,
                 seed = randomziation_seed,
                 ),
-            sample_size = sample_size,
+            total_sample_size = sample_size,
         )
     else: 
         raise UnknownAlgorithm(rule_id="randomized-softmax-sequential-phragmen", algorithm=algorithm)
@@ -5300,7 +5309,7 @@ def _softmax_gjcr(
                 randomization_algorithm_id = randomization_method,
                 seed = randomziation_seed,
                 ),
-            sample_size = sample_size,
+            total_sample_size = sample_size,
         )
     else:
         raise UnknownAlgorithm(rule_id="randomized-softmax-gjcr", algorithm=algorithm)

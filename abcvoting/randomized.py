@@ -7,6 +7,7 @@ import functools as functools
 import random as random
 from collections import Counter
 from collections.abc import Callable
+import math
 
 type Candidate = int
 
@@ -47,6 +48,7 @@ _VALUES_FOR_COMMITTEE_SORT = ('committee', 'weight')
 
 RANDOMIZATOIN_ALGORITHM_NAMES = {
     "py-choice": "Python random package choice function",
+    "apportion-largest-remainder": "Apportionment using Largest Remainder method"
 }
 
 def sorted_weighted_committees(weighted_committees, sort_by='committee'):
@@ -174,8 +176,8 @@ class UnknownRandomizationAlgorithm(ValueError):
 
 def get_randomization_algorithm(randomization_algorithm_id, seed=None
     ) -> Callable[
-        [list[Candidate], list[float], float],
-        list[tuple[Candidate, float]]]:
+        [list[Candidate], list[float], int],
+        list[tuple[Candidate, int]]]:
     """
     Returns the randomization algorithm function given its name
     
@@ -198,12 +200,65 @@ def get_randomization_algorithm(randomization_algorithm_id, seed=None
         else:
             random.seed()
         return py_sample_fnc
+    if randomization_algorithm_id == "apportion-largest-remainder":
+        return apportion_largest_remainder_normalized
     else:
         raise UnknownRandomizationAlgorithm(randomization_algorithm_id)
     
 
-def py_sample_fnc(candidates: list[Candidate], weights: list[float], num_samples: float
-        ) -> list[tuple[Candidate, float]]:
-    num_samples = int(num_samples)
+def py_sample_fnc(
+        candidates: list[Candidate], 
+        weights: list[float], 
+        num_samples: int
+        ) -> list[tuple[Candidate, int]]:
     choices = random.choices(population=candidates, weights=weights, k=num_samples)
     return [(candidate, Counter(choices)[candidate]) for candidate in candidates]
+
+
+def apportion_largest_remainder_normalized(
+    candidates: list[Candidate],
+    weights: list[float],
+    num_samples: int
+) -> list[tuple[Candidate, int]]:
+    """
+    Apportion seats using the Largest Remainder (Hamilton) method
+
+    Steps:
+    1. Normalize entitlements to quotas
+    2. Apply deterministic Largest Remainder allocation
+
+    Deterministic tie-breaking: by entitlement size, then by index order.
+
+    Returns:
+    - List[tuple[Candidate, int]]: list of (candidate, number of samples) pairs
+    """
+    n: int = len(weights)
+
+    total_entitlement: float = sum(weights)
+    if total_entitlement <= 0:
+        raise ValueError("Total entitlement must be positive.")
+
+    # Normalize to quotas
+    quotas: list[float] = [
+        (entitlement * num_samples) / total_entitlement
+        for entitlement in weights
+    ]
+
+    # Integer parts
+    seats: list[int] = [math.floor(q) for q in quotas]
+
+    # Fractional remainders
+    remainders: list[float] = [
+        q - f for q, f in zip(quotas, seats)
+    ]
+    remaining: int = num_samples - sum(seats)
+
+    # Deterministic ordering: remainder DESC, entitlement DESC, index ASC
+    order: list[int] = sorted(
+        range(n),
+        key=lambda i: (-remainders[i], weights[i], i)
+    )
+    for i in order[:remaining]:
+        seats[i] += 1
+
+    return [(candidates[i], seats[i]) for i in range(n)]
