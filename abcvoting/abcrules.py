@@ -4809,6 +4809,11 @@ def softmax_branching_algorithm(
             else:
                 committee_situation_sample_pairs.append((committee, situation, sample))
 
+    def _normalize_weights(weights: list[float]) -> list[float]:
+        total_weight = sum(weights)
+        if total_weight == 0:
+            return weights
+        return [w / total_weight for w in weights]
 
     while committee_situation_sample_pairs:
         (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
@@ -4825,9 +4830,10 @@ def softmax_branching_algorithm(
 
         candidates: list[Candidate] = [item[0] for item in odds]
         weights: list[float] = [item[1] for item in odds]
+        weights = _normalize_weights(weights)
         choices: list[tuple[Candidate, float | int]] = []
         if total_sample_size is None:
-            exaustive_choices: list[tuple[Candidate, float]] = odds
+            exaustive_choices: list[tuple[Candidate, float]] = [(c, w * num_samples) for (c, w) in zip(candidates, weights)]
             choices = exaustive_choices
         elif randomization_function is None:
             raise ValueError("If not exaustive, randomization_function must be provided.")
@@ -4837,6 +4843,7 @@ def softmax_branching_algorithm(
             choices = sampled_choices
         else:
             raise ValueError("If not exaustive, sample_size must be an integer.")
+
 
         for (next_cand, next_sample) in choices:
 
@@ -5204,7 +5211,7 @@ def compute_softmax_gjcr(
         exaustive=exaustive,
         )
     
-    sample_size = 1 if resolute else max_num_of_committees
+    sample_size = None if resolute else max_num_of_committees
 
     return _softmax_gjcr(
         profile=profile,

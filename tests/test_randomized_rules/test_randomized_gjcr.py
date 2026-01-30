@@ -86,37 +86,45 @@ else:
 
 
 #4 only once approved, to little to get chosen
-approval_sets3 = [{0, 1, 2, 3}, {0, 1, 2, 3}, {0, 1, 2, 3}, {0, 1, 2, 3}, {0, 1, 2, 3, 4}]
-profile3 = Profile(5)
-profile3.add_voters(approval_sets3)
-committee_size3 = 4
+approval_sets4 = [{0, 1, 2, 3}, {0, 1, 2, 3}, {0, 1, 2, 3}, {0, 1, 2, 3}, {0, 1, 2, 3, 4}]
+profile4 = Profile(5)
+profile4.add_voters(approval_sets4)
+committee_size4 = 4
 expectedResult5 = {
     rule_id:  [{0, 1, 2, 3}],
 }
 
-result3 = abcrules.compute(
+result4 = abcrules.compute(
     rule_id= rule_id, 
-    profile= profile3, 
-    committeesize= committee_size3,
+    profile= profile4, 
+    committeesize= committee_size4,
     #result=expectedResult1[rule_id],
     resolute = False,
     randomziation_seed = 0,
     max_num_of_committees = 1000)
 
 print("\n test5")
-print(str_sets_of_weighted_committees(result3))
+print(str_sets_of_weighted_committees(result4))
 
-result4 = abcrules.compute(
+result5 = abcrules.compute(
     rule_id= rule_id, 
-    profile= profile3, 
-    committeesize= committee_size3,
+    profile= profile4, 
+    committeesize= committee_size4,
     #result=expectedResult1[rule_id],
     resolute = True,
     max_num_of_committees = None)
 
-if (result4 not in expectedResult5[rule_id]):
+if (result5 not in expectedResult5[rule_id]):
     print("Test 6 failed")
-    print(result4)
+    print(result5)
 else:
     print("Test 6 passed")
-    print(result4)
+    print(result5)
+
+result5 = abcrules.compute(
+    rule_id= rule_id, 
+    profile= profile4, 
+    committeesize= 3,
+    exaustive = True,
+    max_num_of_committees = None)
+print(str_sets_of_weighted_committees(result5))
