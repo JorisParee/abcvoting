@@ -77,8 +77,8 @@ MAIN_RULE_IDS = [
 
 RANDOMIZED_RULE_IDS = [
     "randomized-softmax-equal-shares",
-    "randomized-softmax-sequential-phragmen"
-    #"randomized-softmax-gjcr"
+    "randomized-softmax-sequential-phragmen",
+    "randomized-softmax-gjcr",
 ]
 
 # A dictionary containing mapping all valid algorithm identifiers
@@ -386,6 +386,13 @@ class Rule:
                 self.shortname = "softmax-seq-phragmen"
                 self.longname = "Softmax Sequential Phragmén"
                 self.compute_fct = compute_softmax_seq_phragmen
+                self.algorithms = ("standard",)
+                self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
+                self.exaustive_possible = True
+            elif rule_id == "randomized-softmax-gjcr":
+                self.shortname = "softmax-GJCR"
+                self.longname = "Softmax Generalized Justified Representation"
+                self.compute_fct = compute_softmax_gjcr
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exaustive_possible = True
@@ -4894,7 +4901,9 @@ def _softmax_equal_shares_algorithm(
     division = Fraction  # using Python built-in fractions
 
     def _get_min_rho(
-            profile: Profile, budgets: dict[int, float], cand: Candidate
+            profile: Profile, 
+            budgets: dict[int, float], 
+            cand: Candidate
             ) -> float | None:
         rich: set[int] = {v for v, voter in enumerate(profile) if cand in voter.approved}
         poor: set[int] = set()
@@ -4918,7 +4927,9 @@ def _softmax_equal_shares_algorithm(
         return None  # not sufficient budget available
 
     def _calculate_probabilities(
-            profile: Profile, budgetsSituation: BudgetSituation, candidates: list[Candidate]
+            profile: Profile, 
+            budgetsSituation: BudgetSituation, 
+            candidates: list[Candidate]
             ) -> list[tuple[Candidate, float]]:
         budgets: dict[int, float] = budgetsSituation[1]
         l = budgetsSituation[0]
@@ -4938,7 +4949,9 @@ def _softmax_equal_shares_algorithm(
         return candidates_rho
 
     def _update_budgets(
-            profile: Profile,budgetsSituation: BudgetSituation, chosen_cand: Candidate | None
+            profile: Profile,
+            budgetsSituation: BudgetSituation, 
+            chosen_cand: Candidate | None
             ) -> BudgetSituation | None:
         budgets: dict[int, float] = budgetsSituation[1]
         l = budgetsSituation[0]
@@ -5052,7 +5065,10 @@ def _softmax_seq_phragmen(
 
 
     def _get_min_load_phragmen(
-            profile: Profile, loadSituation: LoadSituation, cand: Candidate
+            profile: Profile, 
+            loadSituation: 
+            LoadSituation, 
+            cand: Candidate
             ) -> float | None:
         loads: dict[int, float] = loadSituation[2]
         l: Fraction = loadSituation[1][loadSituation[0]]
@@ -5072,7 +5088,9 @@ def _softmax_seq_phragmen(
         return None  # not sufficient budget available
 
     def _calculate_probabilities(
-            profile: Profile, loadSituation: LoadSituation, candidates: list[Candidate]
+            profile: Profile, 
+            loadSituation: LoadSituation, 
+            candidates: list[Candidate]
             ) -> list[tuple[Candidate, float]]:
         loads: dict[int, float] = loadSituation[2]
         levels: list[Fraction] = loadSituation[1]
@@ -5093,7 +5111,9 @@ def _softmax_seq_phragmen(
         return candidates_s
 
     def _update_loads(
-            profile: Profile, loadSituation: LoadSituation, chosen_cand: Candidate | None
+            profile: Profile, 
+            loadSituation: LoadSituation, 
+            chosen_cand: Candidate | None
             ) -> LoadSituation | None:
         loads: dict[int, float] = loadSituation[2]
         levels: list[Fraction] = loadSituation[1]
@@ -5143,7 +5163,150 @@ def _softmax_seq_phragmen(
 
 
 
+def compute_softmax_gjcr(
+        profile,
+        committeesize,
+        algorithm = "fastest",
+        resolute = False,
+        randomization_method = "py-choice",
+        randomziation_seed = None,
+        exaustive = False,
+        max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
+        ) -> list[CandidateSet] | CandidateSet:
+    """
+    Computes the Softmax Greedy Justified Candidate Rule.
+
+    Uses the version as stated in 'Robust committee voting, or the other side of representation'
+    By Gregory Kehne, Ulrike Schimdt-Kraepelin, and Krzysztof Sornat
+    """
+
+    rule_id = "randomized-softmax-gjcr"
+    rule = Rule(rule_id=rule_id)
+    if algorithm == "fastest":
+        algorithm = rule.fastest_available_algorithm()
+    rule.verify_randomized_compute_parameters(
+        profile=profile,
+        committeesize=committeesize,
+        algorithm=algorithm,
+        resolute=resolute,
+        max_num_of_committees=max_num_of_committees,
+        randomization_method=randomization_method,
+        randomization_seed=randomziation_seed,
+        exaustive=exaustive,
+        )
     
+    sample_size = 1 if resolute else max_num_of_committees
+
+    return _softmax_gjcr(
+        profile=profile,
+        committeesize=committeesize,
+        algorithm=algorithm,
+        resolute=resolute,
+        randomization_method=randomization_method,
+        randomziation_seed=randomziation_seed,
+        sample_size=sample_size,
+    )
 
 
+type Gjcr_situation = tuple[int, list[Fraction], CandidateSet, int]
+def _softmax_gjcr(
+        profile: Profile,
+        committeesize,
+        algorithm,
+        resolute,
+        randomization_method,
+        randomziation_seed,
+        sample_size,
+)-> list[CandidateSet] | CandidateSet:
+    #can be extended with other division options
+    division = Fraction  # using Python built-in fractions
+
+    levels = [division(l * len(profile), committeesize + 1) for l in reversed(range(1, committeesize + 1))]
+
+    start_situation: Gjcr_situation = (0, levels, CandidateSet(), 0)
+
+    def _calculate_ncl(
+            profile: Profile,
+            gjcr_situation: Gjcr_situation,
+            cand: Candidate
+        ) -> int:
+        levels = gjcr_situation[1]
+        l = (len(levels) + 1) - gjcr_situation[0]
+        W = gjcr_situation[2]
+
+        Ncl = [v for v, voter in enumerate(profile) 
+                   if cand in voter.approved 
+                   and len(set.intersection(voter.approved, W)) < l]
+        ncl = len(Ncl)
+
+        return ncl
+
+    def _calculate_probabilities(
+            profile: Profile, 
+            gjcr_situation: Gjcr_situation, 
+            candidates: list[Candidate]
+            ) -> list[tuple[Candidate, float]]:
+        level_index = gjcr_situation[0]
+        levels = gjcr_situation[1]
+
+        #calculate the probabilities for each candidate based on their ncl and the slack level l
+        available_candidates = [cand for cand in candidates]
+        candidates_ncl: list[tuple[Candidate, float]] = []
+        for next_cand in available_candidates:
+            ncl = _calculate_ncl(profile=profile, 
+                                 gjcr_situation=gjcr_situation, 
+                                 cand=next_cand)
+            if ncl > levels[level_index]:
+                candidates_ncl.append((next_cand, ncl))
+
+        #TODO normalize to probabilities, but have a max in the bottom probability part.
+        
+        return candidates_ncl
     
+    def _update_gjcr_situation(
+            profile: Profile, 
+            gjcr_situation: Gjcr_situation, 
+            chosen_cand: Candidate | None
+            ) -> Gjcr_situation | None:
+        level_index = gjcr_situation[0]
+        levels = gjcr_situation[1]
+        W = gjcr_situation[2]
+        r = gjcr_situation[3]
+
+        if chosen_cand is not None:
+            W = CandidateSet(W.union({chosen_cand}))
+
+        if r == committeesize - 1:
+            if level_index == len(levels) - 1:
+                return None
+            return (level_index + 1, levels, W, 0)
+        else:
+            return (level_index, levels, W, r + 1)
+
+        
+    def _template_softmax_gjcr():
+        return functools.partial(
+            softmax_branching_algorithm,
+            start_situation = start_situation,
+            odds_calculator = _calculate_probabilities,
+            update_situation = _update_gjcr_situation,
+        )
+    
+    if algorithm == "standard":
+        winning_committees = _template_softmax_gjcr()(
+            profile=profile,
+            committeesize=committeesize,
+            randomization_function = get_randomization_algorithm(
+                randomization_algorithm_id = randomization_method,
+                seed = randomziation_seed,
+                ),
+            sample_size = sample_size,
+        )
+    else:
+        raise UnknownAlgorithm(rule_id="randomized-softmax-gjcr", algorithm=algorithm)
+    
+    if not winning_committees:
+        return []
+    if resolute:
+        return winning_committees[0].candidateSet
+    return sorted_weighted_committees(winning_committees, sort_by= "weight")
