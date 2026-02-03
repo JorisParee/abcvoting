@@ -1,15 +1,50 @@
+from typing import Optional
 from abcvoting.preferences import Profile, Voter
-from prefsampling.approval import impartial
+from prefsampling.approval import impartial, euclidean_threshold
+from prefsampling.core.euclidean import EuclideanSpace
 from abcvoting import abcrules, misc
+from abcvoting.randomized import WeightedCandidateSet
 
 
-def genProfile(num_voters, num_candidates):
-    votes =  impartial(num_voters=num_voters,num_candidates=num_candidates,p=.5)
+
+def genProfile(num_voters, num_candidates, seed: Optional[int] = None, type = "euclidean-2D") -> Profile:
     profile = Profile(num_candidates)
-    profile.add_voters(votes)
-    return profile
 
-def genResult(profile, committee_size, rule_id):
+    if type == "impartial":
+        votes =  impartial(num_voters=num_voters,
+                           num_candidates=num_candidates,
+                           p=.015,
+                           seed=seed # type: ignore
+                           )
+        profile.add_voters(votes)
+        return profile
+    elif type == "euclidean-2D":
+        votes = euclidean_threshold(num_voters=num_voters, 
+                                    num_candidates=num_candidates, 
+                                    num_dimensions=2, 
+                                    threshold=3,
+                                    voters_positions=EuclideanSpace.UNIFORM_BALL,
+                                    candidates_positions=EuclideanSpace.UNIFORM_BALL,
+                                    seed = seed # type: ignore
+                                    )
+        profile.add_voters(votes)
+        return profile
+    elif type == "euclidean-1D":
+        votes = euclidean_threshold(num_voters=num_voters, 
+                                    num_candidates=num_candidates, 
+                                    num_dimensions=1, 
+                                    threshold=3,
+                                    voters_positions=EuclideanSpace.UNIFORM_BALL,
+                                    candidates_positions=EuclideanSpace.UNIFORM_BALL,
+                                    seed = seed # type: ignore
+                                    )
+        profile.add_voters(votes)
+        return profile
+    else:
+        raise ValueError(f"Unknown profile type: {type}")
+
+def genResult(profile, committee_size, rule_id
+              ) -> list[WeightedCandidateSet]:
     rule = abcrules.Rule(rule_id)
 
     return rule.compute(
@@ -17,6 +52,6 @@ def genResult(profile, committee_size, rule_id):
         committeesize= committee_size,
         max_num_of_committees = 1000# None if rule.exaustive_possible else 1000,
         #exaustive = rule.exaustive_possible,
-    )
+    )# type: ignore
     
 

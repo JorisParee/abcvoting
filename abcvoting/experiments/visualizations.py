@@ -1,0 +1,219 @@
+from abcvoting.preferences import Profile
+from abcvoting.randomized import WeightedCandidateSet
+import matplotlib.pyplot as plt
+import numpy as np
+from fractions import Fraction
+
+
+def visualize_approval_profile(profile: Profile,
+                               voter_order: list[int] | None =None,
+                               candidate_order: list[int] | None=None,
+                               figsize: tuple[int, int]=(14, 8)):
+    """
+    Visualize approval profile as a heatmap showing which voters approve which candidates.
+    
+    Parameters
+    ----------
+    profile : Profile
+        The profile to visualize
+    voter_order : list, optional
+        Custom order for voters on the x-axis (list of voter indices).
+        If None, use default order [0, 1, 2, ...].
+    candidate_order : list, optional
+        Custom order for candidates on the y-axis (list of candidate IDs).
+        If None, use default order from profile.candidates.
+    figsize : tuple
+        Figure size (width, height) in inches. Default: (14, 8)
+    """
+    import matplotlib.pyplot as plt
+    import numpy as np
+    
+    # Create approval matrix: rows = candidates, columns = voters
+    num_candidates = len(profile.candidates)
+    num_voters = len(profile)
+    approval_matrix = np.zeros((num_candidates, num_voters))
+    
+    # Fill matrix: 1 if voter approves candidate, 0 otherwise
+    for voter_idx, voter in enumerate(profile):
+        for candidate in voter.approved:
+            approval_matrix[candidate, voter_idx] = 1
+    
+    # Apply custom ordering if provided
+    if candidate_order is not None:
+        approval_matrix = approval_matrix[candidate_order, :]
+        candidates_display = candidate_order
+    else:
+        candidates_display = profile.candidates
+    
+    if voter_order is not None:
+        approval_matrix = approval_matrix[:, voter_order]
+        voters_display = voter_order
+    else:
+        voters_display = list(range(num_voters))
+    
+    # Plot heatmap
+    fig, ax = plt.subplots(figsize=figsize)
+    im = ax.imshow(approval_matrix, cmap='binary', aspect='auto', interpolation='nearest')
+    
+    # Set labels
+    ax.set_xticks(range(len(voters_display)))
+    ax.set_yticks(range(len(candidates_display)))
+    ax.set_xticklabels([str(v) for v in voters_display])
+    ax.set_yticklabels([str(c) for c in candidates_display])
+    
+    ax.set_xlabel('Voters', fontsize=12, fontweight='bold')
+    ax.set_ylabel('Candidates', fontsize=12, fontweight='bold')
+    ax.set_title('Voter Approval Profile', fontsize=14, fontweight='bold')
+    
+    plt.tight_layout()
+    plt.show()
+
+    
+def plot_fractional_committee(fractional_committee: list[tuple[int, Fraction]],
+                              candidate_order: list[int] | None = None,
+                              title: str = "Fractional Committee Distribution",
+                              figsize: tuple[int, int] = (10, 6)):
+    """
+    Create a bar chart showing the fractional committee distribution.
+    
+    Parameters
+    ----------
+    fractional_committee : list[tuple[int, Fraction]]
+        List of (candidate, fraction) pairs representing the fractional committee.
+    candidate_order : list[int], optional
+        Custom order for candidates on the x-axis (list of candidate IDs).
+        If None, use default order from fractional_committee.
+    title : str
+        Title for the plot. Default: "Fractional Committee Distribution".
+    figsize : tuple[int, int]
+        Figure size (width, height) in inches. Default: (10, 6).
+    """
+    # Unzip candidates and fractions
+    candidates, fractions = zip(*fractional_committee)
+    
+    # Apply custom candidate order if provided
+    if candidate_order is not None:
+        ordered_fractions = [dict(fractional_committee).get(c, 0) for c in candidate_order]
+        candidates = candidate_order
+        fractions = ordered_fractions
+    
+    # Plot
+    plt.figure(figsize=figsize)
+    x = np.arange(len(candidates))
+    plt.bar(x, [float(f) for f in fractions])
+    plt.xticks(x, [str(c) for c in candidates])
+    plt.xlabel('Candidates', fontsize=12, fontweight='bold')
+    plt.ylabel('Fraction in Committee', fontsize=12, fontweight='bold')
+    plt.title(title, fontsize=14, fontweight='bold')
+    plt.tight_layout()
+    plt.show()
+                              
+
+def plot_single_rule_barchart(result: list[WeightedCandidateSet],
+                              candidate_order: list[int] | None = None,
+                              normalize: bool = False,
+                              title: str = "Candidate Distribution",
+                              figsize: tuple[int, int] = (10, 6)):
+    """
+    Create a bar chart showing the fractional committee distribution for a single rule.
+    
+    Parameters
+    ----------
+    result : list[WeightedCandidateSet]
+        The result from a randomized rule (list of weighted committees).
+    candidate_order : list[int], optional
+        Custom order for candidates on the x-axis (list of candidate IDs).
+        If None, use default order.
+    normalize : bool
+        If True, divide by the number of committees. Default: False.
+    title : str
+        Title for the plot. Default: "Candidate Distribution".
+    figsize : tuple[int, int]
+        Figure size (width, height) in inches. Default: (10, 6).
+    """
+    # Calculate total weight for each candidate
+    candidate_weights: dict[int, Fraction] = {}
+    for weighted_committee in result:
+        for candidate in weighted_committee.candidateSet:
+            if candidate not in candidate_weights:
+                candidate_weights[candidate] = Fraction(0)
+            candidate_weights[candidate] += weighted_committee.weight
+    
+    # Normalize if requested
+    if normalize:
+        normalization_factor = sum([weighted_committee.weight for weighted_committee in result])
+        candidate_weights = {c: w / normalization_factor for c, w in candidate_weights.items()}
+    
+    plot_fractional_committee(fractional_committee=list(candidate_weights.items()),
+                              candidate_order=candidate_order,
+                              title=title,
+                              figsize=figsize)
+
+
+def plot_grouped_rules_barchart(results_dict: dict[str, list[WeightedCandidateSet]],
+                                candidate_order: list[int] | None = None,
+                                normalize: bool = False,
+                                title: str = "Grouped Rule Comparison",
+                                figsize: tuple[int, int] = (14, 6)):
+    """
+    Create a grouped bar chart comparing fractional committees across multiple rules.
+    
+    Parameters
+    ----------
+    results_dict : dict[str, list[WeightedCandidateSet]]
+        Dictionary where keys are rule names and values are result lists.
+    candidate_order : list[int], optional
+        Custom order for candidates on the x-axis (list of candidate IDs).
+        If None, use default order.
+    normalize : bool
+        If True, divide by the number of committees for each rule. Default: False.
+    title : str
+        Title for the plot. Default: "Grouped Rule Comparison".
+    figsize : tuple[int, int]
+        Figure size (width, height) in inches. Default: (14, 6).
+    """
+    # Calculate weights for each rule and candidate
+    all_weights = {}
+    all_candidates = set()
+    
+    for rule_name, result in results_dict.items():
+        candidate_weights = {}
+        for weighted_committee in result:
+            for candidate in weighted_committee.candidateSet:
+                if candidate not in candidate_weights:
+                    candidate_weights[candidate] = 0
+                candidate_weights[candidate] += weighted_committee.weight
+        
+        # Normalize if requested
+        if normalize:
+            normalization_factor = sum([weighted_committee.weight for weighted_committee in result])
+            candidate_weights = {c: w / normalization_factor for c, w in candidate_weights.items()}
+        
+        all_weights[rule_name] = candidate_weights
+        all_candidates.update(candidate_weights.keys())
+    
+    # Determine candidate order
+    if candidate_order is not None:
+        candidates = candidate_order
+    else:
+        candidates = sorted(all_candidates)
+    
+    # Prepare data for grouped bar chart
+    x = np.arange(len(candidates))
+    width = 0.8 / len(results_dict)
+    
+    # Plot
+    plt.figure(figsize=figsize)
+    
+    for i, (rule_name, candidate_weights) in enumerate(all_weights.items()):
+        weights = [candidate_weights.get(c, 0) for c in candidates]
+        offset = width * (i - len(results_dict) / 2 + 0.5)
+        plt.bar(x + offset, weights, width, label=rule_name)
+    
+    plt.xticks(x, [str(c) for c in candidates])
+    plt.xlabel('Candidates', fontsize=12, fontweight='bold')
+    plt.ylabel('Weight (Fractional Committee Value)', fontsize=12, fontweight='bold')
+    plt.title(title, fontsize=14, fontweight='bold')
+    plt.legend()
+    plt.tight_layout()
+    plt.show()

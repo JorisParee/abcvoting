@@ -22,22 +22,22 @@ class WeightedCandidateSet():
     ----------
     candidates : candidateSet or iterable
         A set of candidates.
-    weight: float
+    weight: Fraction
         A weight associated with the candidate set.
-        Must be a positive float.
+        Must be a positive Fraction.
     """
 
     def __init__(self, candidates, weight):
 
         if weight <= 0:
-            raise ValueError(f"Weight must be a positive float. Received weight={weight}.")
+            raise ValueError(f"Weight must be a positive Fraction. Received weight={weight}.")
 
-        self.weight = weight
+        self.weight: Fraction = weight
 
         if (isinstance(candidates, misc.CandidateSet)):
-            self.candidateSet = candidates
+            self.candidateSet: misc.CandidateSet = candidates
         else:
-            self.candidateSet = misc.CandidateSet(candidates)
+            self.candidateSet: misc.CandidateSet = misc.CandidateSet(candidates)
 
     def __str__(self):
         return f"(w {self.weight}: {self.candidateSet.str_with_names()})"
