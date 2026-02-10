@@ -4783,7 +4783,7 @@ def softmax_branching_algorithm(
         start_situation: T,
         odds_calculator: Callable[[Profile, T, list[Candidate]], list[tuple[Candidate, Fraction]]],
         update_situation: Callable[[Profile, T, Candidate | None], T | None],
-        transform_probabilities: Callable[[list[Fraction]], list[Fraction]] | None,
+        transform_probabilities: Callable[[list[Fraction]], list[Fraction]] | None | str,
 
         randomization_function: Callable[[list[Candidate], list[Fraction], int], list[tuple[Candidate, int]]] | None,
         total_sample_size: int | None,
@@ -4812,24 +4812,109 @@ def softmax_branching_algorithm(
         if total == 0:
             return probs
         return [Fraction(p) / Fraction(total) for p in exp_probs]
+    
+    def reverse_property(probs: list[Fraction]) -> list[Fraction]:
+        # invert each probability p -> 1/p, but avoid ZeroDivisionError for p == 0
+        inverted: list[Fraction] = []
+        for p in probs:
+            if p.numerator == 0:
+                # keep zeros as zeros (inverse undefined) to avoid exceptions
+                inverted.append(Fraction(0, 1))
+                print("Warning: encountered zero probability during reversal; keeping as zero.")
+            else:
+                inverted.append(Fraction(p.denominator, p.numerator))
+        return inverted
 
     if transform_probabilities is None:
-        transform_probabilities = property_probabilities_transform
+        transform_probabilities_function = property_probabilities_transform
+    elif callable(transform_probabilities):
+        transform_probabilities_function = transform_probabilities
+    elif isinstance(transform_probabilities, str):
+        transform_probabilities_string = transform_probabilities
+        reverse = False
+        if transform_probabilities_string.startswith("reverse-"):
+            reverse = True
+            transform_probabilities_string = transform_probabilities_string[len("reverse-") :]
+        if transform_probabilities_string == "direct_property":
+            transform_probabilities_function = property_probabilities_transform
+        elif transform_probabilities_string == "uniform":
+            transform_probabilities_function = uniform_probabilities_transform
+        elif transform_probabilities_string == "exponential":
+            transform_probabilities_function = exponential_probability_transform
+        else:
+            raise ValueError("transform_probabilities is undefined function: ", transform_probabilities)
+        if reverse:
+            _base_transform = transform_probabilities_function
+            def _wrapped(probs: list[Fraction]) -> list[Fraction]:
+                return _base_transform(reverse_property(probs))
+            transform_probabilities_function = _wrapped
+    else:
+        raise ValueError("transform_probabilities is neither None, nor a function, nor a string.")
 
-    committee_situation_sample_pairs: list[tuple[CandidateSet, T, int | Fraction]] = [(CandidateSet(), start_situation, 1 if total_sample_size is None else total_sample_size)]
+
+    # Replace the list-based queue with a deque + dicts for O(1) lookups and accumulation.
+    # We need to support arbitrary situation types `T`, so create a helper that
+    # produces a stable, hashable key for a situation object.
+    from collections import deque
+    from collections.abc import Hashable
+
+    def _make_hashable(obj):
+        """Make a hashable representation for `obj`.
+
+        Handles common container types (dict, list, tuple, set) recursively.
+        Falls back to using `repr(obj)` for unknown/unhashable objects.
+        """
+        # None and already hashable objects
+        if obj is None:
+            return None
+        if isinstance(obj, Hashable):
+            try:
+                hash(obj)
+                return obj
+            except TypeError:
+                pass
+        # dict -> tuple of sorted (k, v)
+        if isinstance(obj, dict):
+            return tuple((k, _make_hashable(v)) for k, v in sorted(obj.items()))
+        # list/tuple -> tuple of items
+        if isinstance(obj, (list, tuple)):
+            return tuple(_make_hashable(v) for v in obj)
+        # set -> frozenset of items
+        if isinstance(obj, set):
+            return tuple(sorted(_make_hashable(v) for v in obj))
+        # objects with __dict__
+        if hasattr(obj, "__dict__"):
+            return tuple((k, _make_hashable(v)) for k, v in sorted(vars(obj).items()))
+        # fallback
+        try:
+            return repr(obj)
+        except Exception:
+            return str(obj)
+
+    # keys are (frozenset(committee), hashable_situation)
+    pending = deque()
+    pending_samples: dict = {}
+    pending_states: dict = {}
     winning_committees: list[WeightedCandidateSet] = []
 
+    init_committee = CandidateSet()
+    init_key = (frozenset(init_committee), _make_hashable(start_situation))
+    pending.append(init_key)
+    pending_samples[init_key] = 1 if total_sample_size is None else total_sample_size
+    pending_states[init_key] = (init_committee, start_situation)
+
     def _continue_with_situation(committee: CandidateSet, situation: T | None, sample: int | Fraction):
-        if situation == None:
+        if situation is None:
             winning_committees.append(WeightedCandidateSet(committee, sample))
+            return
+
+        key = (frozenset(committee), _make_hashable(situation))
+        if key in pending_samples:
+            pending_samples[key] = pending_samples[key] + sample
         else:
-            #Could optimize by combining identical situations here
-            match_index = [index for index, (c, s, _) in enumerate(committee_situation_sample_pairs) if c == committee and s == situation]
-            if match_index:
-                a, b, c = committee_situation_sample_pairs[match_index[0]]
-                committee_situation_sample_pairs[match_index[0]] = (a, b, c + sample)
-            else:
-                committee_situation_sample_pairs.append((committee, situation, sample))
+            pending_samples[key] = sample
+            pending.append(key)
+            pending_states[key] = (committee, situation)
 
     def _normalize_weights(weights: list[Fraction]) -> list[Fraction]:
         total_weight = sum(weights)
@@ -4837,8 +4922,10 @@ def softmax_branching_algorithm(
             return weights
         return [w / total_weight for w in weights]
 
-    while committee_situation_sample_pairs:
-        (committee, situation, num_samples) = committee_situation_sample_pairs.pop()
+    while pending:
+        key = pending.pop()
+        num_samples = pending_samples.pop(key)
+        committee, situation = pending_states.pop(key)
 
         available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
         odds: list[tuple[Candidate, Fraction]] = odds_calculator(profile, situation, available_candidates)
@@ -4852,7 +4939,7 @@ def softmax_branching_algorithm(
 
         candidates: list[Candidate] = [item[0] for item in odds]
         weights: list[Fraction] = [item[1] for item in odds]
-        weights = transform_probabilities(weights)
+        weights = transform_probabilities_function(weights)
         weights = _normalize_weights(weights)
         choices: list[tuple[Candidate, Fraction | int]] = []
         if total_sample_size is None:
@@ -4940,8 +5027,7 @@ def _softmax_equal_shares_algorithm(
 ):
     start_budgets: BudgetSituation = (committeesize, {vi: Fraction(1) for vi, voter in enumerate(profile)})
 
-    #can be extended with other division options
-    division = Fraction  # using Python built-in fractions
+    n = profile.total_weight()
 
     def _get_min_rho(
             profile: Profile, 
@@ -4980,8 +5066,8 @@ def _softmax_equal_shares_algorithm(
             if q is None:
                 continue
             
-            if q <= division(1, level):
-                candidates_rho.append((next_cand, 1/q))
+            if q <= Fraction(1 * committeesize, level * n):
+                candidates_rho.append((next_cand, q))
 
         return candidates_rho
 
@@ -5016,7 +5102,7 @@ def _softmax_equal_shares_algorithm(
             start_situation = start_budgets,
             odds_calculator = _calculate_probabilities,
             update_situation = _update_budgets,
-            transform_probabilities= softmax_branching_algorithm.exponential_probability_transform,
+            transform_probabilities= "reverse-exponential"
         )
 
     if algorithm == "standard":
@@ -5096,9 +5182,11 @@ def _softmax_seq_phragmen(
     #can be extended with other division options
     division = Fraction  # using Python built-in fractions
 
-    load_levels_minimal = [division(committeesize, len(profile))]
-    load_levels_small = [division(committeesize, len(profile)), -1 ]
-    load_levels_all = [division(level, len(profile)) for level in range(1, committeesize * len(profile) + 1)]
+    n = sum(voter.weight for voter in profile)
+
+    load_levels_minimal = [division(committeesize, n)]
+    load_levels_small = [division(committeesize, n), -1 ]
+    load_levels_all = [division(level, n) for level in range(1, committeesize * n + 1)]
 
 
     start_loads: LoadSituation = (0, load_levels_all, {vi: Fraction(0) for vi, voter in enumerate(profile)})
@@ -5183,7 +5271,7 @@ def _softmax_seq_phragmen(
             start_situation = start_loads,
             odds_calculator = _calculate_probabilities,
             update_situation = _update_loads,
-            transform_probabilities= softmax_branching_algorithm.exponential_probability_transform,
+            transform_probabilities="exponential"
         )
 
     if algorithm == "standard":
@@ -5277,7 +5365,7 @@ def _softmax_gjcr(
             cand: Candidate
         ) -> int:
         levels = gjcr_situation[1]
-        level = (len(levels) + 1) - gjcr_situation[0]
+        level = len(levels) - gjcr_situation[0]
         W = gjcr_situation[2]
 
         Ncl = [v for v, voter in enumerate(profile) 
@@ -5340,7 +5428,7 @@ def _softmax_gjcr(
             start_situation = start_situation,
             odds_calculator = _calculate_probabilities,
             update_situation = _update_gjcr_situation,
-            transform_probabilities= softmax_branching_algorithm.property_probabilities_transform,
+            transform_probabilities= "direct_property"
         )
     
     if algorithm == "standard":
