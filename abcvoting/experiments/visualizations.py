@@ -28,28 +28,36 @@ def visualize_approval_profile(profile: Profile,
     import matplotlib.pyplot as plt
     import numpy as np
     
-    # Create approval matrix: rows = candidates, columns = voters
+    # Create approval matrix: rows = candidates, columns = voters expanded by weight
     num_candidates = len(profile.candidates)
     num_voters = len(profile)
-    approval_matrix = np.zeros((num_candidates, num_voters))
-    
-    # Fill matrix: 1 if voter approves candidate, 0 otherwise
-    for voter_idx, voter in enumerate(profile):
-        for candidate in voter.approved:
-            approval_matrix[candidate, voter_idx] = 1
-    
-    # Apply custom ordering if provided
+
+    # Determine voter ordering (indices) before expansion
+    voter_indices = voter_order if voter_order is not None else list(range(num_voters))
+
+    # Compute how many columns each voter takes based on their weight.
+    # Use rounding to nearest int and ensure at least 1 column per voter.
+    col_counts: list[int] = [v.weight for v in profile]
+    total_cols = sum(col_counts)
+
+    # Fill matrix: expand voters into repeated columns according to weight
+    col = 0
+    approval_matrix = np.zeros((num_candidates, total_cols))
+    voters_display: list[str] = []
+    for vi in voter_indices:
+        voter = profile[vi]
+        for _rep in range(voter.weight):
+            for candidate in voter.approved:
+                approval_matrix[candidate, col] = 1
+            voters_display.append(str(vi))
+            col += 1
+
+    # Apply candidate ordering if provided
     if candidate_order is not None:
         approval_matrix = approval_matrix[candidate_order, :]
-        candidates_display = candidate_order
+        candidates_display = [str(c) for c in candidate_order]
     else:
-        candidates_display = profile.candidates
-    
-    if voter_order is not None:
-        approval_matrix = approval_matrix[:, voter_order]
-        voters_display = voter_order
-    else:
-        voters_display = list(range(num_voters))
+        candidates_display = [str(c) for c in profile.candidates]
     
     # Plot heatmap
     fig, ax = plt.subplots(figsize=figsize)
@@ -58,8 +66,8 @@ def visualize_approval_profile(profile: Profile,
     # Set labels
     ax.set_xticks(range(len(voters_display)))
     ax.set_yticks(range(len(candidates_display)))
-    ax.set_xticklabels([str(v) for v in voters_display])
-    ax.set_yticklabels([str(c) for c in candidates_display])
+    ax.set_xticklabels(voters_display)
+    ax.set_yticklabels(candidates_display)
     
     ax.set_xlabel('Voters', fontsize=12, fontweight='bold')
     ax.set_ylabel('Candidates', fontsize=12, fontweight='bold')
@@ -88,6 +96,11 @@ def plot_fractional_committee(fractional_committee: list[tuple[int, Fraction]],
     figsize : tuple[int, int]
         Figure size (width, height) in inches. Default: (10, 6).
     """
+
+    if len(fractional_committee) == 0:
+        print("fractional committee is empty")
+        return
+
     # Unzip candidates and fractions
     candidates, fractions = zip(*fractional_committee)
     
