@@ -135,7 +135,7 @@ class Rule:
         rule_id,
     ):
         self.rule_id = rule_id
-        self.exaustive_possible = True
+        self.exhaustive_possible = True
         self.is_randomized = False
         if rule_id == "av":
             self.shortname = "AV"
@@ -381,21 +381,21 @@ class Rule:
                 self.compute_fct = compute_softmax_equal_shares
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
-                self.exaustive_possible = True
+                self.exhaustive_possible = True
             elif rule_id == "randomized-softmax-sequential-phragmen":
                 self.shortname = "softmax-seq-phragmen"
                 self.longname = "Softmax Sequential Phragmén"
                 self.compute_fct = compute_softmax_seq_phragmen
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
-                self.exaustive_possible = True
+                self.exhaustive_possible = True
             elif rule_id == "randomized-softmax-gjcr":
                 self.shortname = "softmax-GJCR"
                 self.longname = "Softmax Generalized Justified Representation"
                 self.compute_fct = compute_softmax_gjcr
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
-                self.exaustive_possible = True
+                self.exhaustive_possible = True
             else:
                 raise UnknownRuleIDError(rule_id=rule_id)
         else:
@@ -526,7 +526,7 @@ class Rule:
         resolute,
         randomization_method,
         randomization_seed,
-        exaustive,
+        exhaustive,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
         ):
         """
@@ -542,23 +542,23 @@ class Rule:
         get_randomization_algorithm(randomization_method, randomization_seed)
         #errors if it cannot find the algorithm
 
-        if exaustive and not self.exaustive_possible:
+        if exhaustive and not self.exhaustive_possible:
             raise ValueError(
                 f"exhaustive enumeration is not possible for rule {self.rule_id}."
             )
 
-        if resolute and exaustive:
+        if resolute and exhaustive:
             raise ValueError(
-                "Parameter `resolute` must be False when `exaustive` is set to True."
+                "Parameter `resolute` must be False when `exhaustive` is set to True."
             )
 
-        if not resolute and max_num_of_committees is None and not exaustive:
+        if not resolute and max_num_of_committees is None and not exhaustive:
             raise ValueError(
                 "Parameter `max_num_of_committees` cannot be None for randomized rules when exhaustive enumeration is not requested.",
-                "For randomized rules exasiveness can take extremely long so request it specifically by setting exaustive True"
+                "For randomized rules exasiveness can take extremely long so request it specifically by setting exhaustive True"
             )
         
-        if exaustive and max_num_of_committees is not None:
+        if exhaustive and max_num_of_committees is not None:
             raise ValueError(
                 "Parameter `max_num_of_committees` must be None when exhaustive enumeration is requested."
             )
@@ -4856,16 +4856,16 @@ def softmax_branching_algorithm(
         weights = _normalize_weights(weights)
         choices: list[tuple[Candidate, Fraction | int]] = []
         if total_sample_size is None:
-            exaustive_choices: list[tuple[Candidate, Fraction | int]] = [(c, w * num_samples) for (c, w) in zip(candidates, weights)]
-            choices = exaustive_choices
+            exhaustive_choices: list[tuple[Candidate, Fraction | int]] = [(c, w * num_samples) for (c, w) in zip(candidates, weights)]
+            choices = exhaustive_choices
         elif randomization_function is None:
-            raise ValueError("If not exaustive, randomization_function must be provided.")
+            raise ValueError("If not exhaustive, randomization_function must be provided.")
         elif isinstance(num_samples, int):
             choiceslist: list[tuple[Candidate, int]] = randomization_function(candidates, weights, num_samples)
             sampled_choices: list[tuple[Candidate, int | Fraction]] = [item for item in choiceslist if item[1] > 0]
             choices = sampled_choices
         else:
-            raise ValueError("If not exaustive, sample_size must be an integer.")
+            raise ValueError("If not exhaustive, sample_size must be an integer.")
 
 
         for (next_cand, next_sample) in choices:
@@ -4891,7 +4891,7 @@ def compute_softmax_equal_shares(
         resolute = False,
         randomization_method = "py-choice",
         randomziation_seed = None,
-        exaustive = False,
+        exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
         ):
     """
@@ -4912,7 +4912,7 @@ def compute_softmax_equal_shares(
         max_num_of_committees=max_num_of_committees,
         randomization_method=randomization_method,
         randomization_seed=randomziation_seed,
-        exaustive=exaustive,
+        exhaustive=exhaustive,
         )
 
     sample_size = 1 if resolute else max_num_of_committees
@@ -5045,7 +5045,7 @@ def compute_softmax_seq_phragmen(
         resolute = False,
         randomization_method = "py-choice",
         randomziation_seed = None,
-        exaustive = False,
+        exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
         ) -> list[CandidateSet] | CandidateSet:
     """
@@ -5066,7 +5066,7 @@ def compute_softmax_seq_phragmen(
         max_num_of_committees=max_num_of_committees,
         randomization_method=randomization_method,
         randomization_seed=randomziation_seed,
-        exaustive=exaustive,
+        exhaustive=exhaustive,
         )
 
     sample_size = 1 if resolute else max_num_of_committees
@@ -5214,7 +5214,7 @@ def compute_softmax_gjcr(
         resolute = False,
         randomization_method = "py-choice",
         randomziation_seed = None,
-        exaustive = False,
+        exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
         ) -> list[CandidateSet] | CandidateSet:
     """
@@ -5236,7 +5236,7 @@ def compute_softmax_gjcr(
         max_num_of_committees=max_num_of_committees,
         randomization_method=randomization_method,
         randomization_seed=randomziation_seed,
-        exaustive=exaustive,
+        exhaustive=exhaustive,
         )
     
     sample_size = None if resolute else max_num_of_committees

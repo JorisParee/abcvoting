@@ -20,7 +20,7 @@ class WeightedCandidateSet():
 
     Parameters
     ----------
-    candidates : candidateSet or iterable
+    candidateSet : candidateSet or iterable
         A set of candidates.
     weight: Fraction
         A weight associated with the candidate set.

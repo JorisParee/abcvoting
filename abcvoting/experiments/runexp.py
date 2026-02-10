@@ -43,15 +43,20 @@ def genProfile(num_voters, num_candidates, seed: Optional[int] = None, type = "e
     else:
         raise ValueError(f"Unknown profile type: {type}")
 
-def genResult(profile, committee_size, rule_id
+def genResult(profile, 
+              committee_size, 
+              rule_id,
+              exhaustive: bool = False
               ) -> list[WeightedCandidateSet]:
     rule = abcrules.Rule(rule_id)
 
-    return rule.compute(
+    result =  rule.compute(
         profile= profile,
         committeesize= committee_size,
-        max_num_of_committees = 1000# None if rule.exaustive_possible else 1000,
-        #exaustive = rule.exaustive_possible,
-    )# type: ignore
+        max_num_of_committees = 1000 if not exhaustive else None,
+        exhaustive = exhaustive,
+    )
+
+    return result# type: ignore
     
 
