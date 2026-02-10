@@ -5046,13 +5046,15 @@ def _softmax_equal_shares_algorithm(
 
     def _get_min_rho(
             budgets: dict[int, Fraction], 
-            cand: Candidate
+            cand: Candidate,
+            limit: Fraction | None = None
             ) -> Fraction | None:
         rich: set[int] = set(candidate_approvers[cand])
         poor: set[int] = set()
         if sum(budgets[v] * profile[v].weight for v in rich) < 1:
             return None  # not sufficient budget available
-        #TODO Potentially add early stop for level, then should pass on level into this function
+        if limit is not None and Fraction(1, sum(profile[v].weight for v in rich)) > limit:
+            return None  # will exceed level limit
         while len(rich) > 0:
             poor_budget: Fraction | Literal[0] = sum(Fraction(budgets[v] * profile[v].weight) for v in poor)
             _q: Fraction = Fraction(1 - poor_budget, sum(profile[v].weight for v in rich))
@@ -5075,12 +5077,13 @@ def _softmax_equal_shares_algorithm(
         available_candidates = [cand for cand in candidates]
         candidates_rho = []
         for next_cand in available_candidates:
+            level_limit = Fraction(1 * committeesize, level * n)
             #calculate the min q for this candidate same as normal equal shares
-            q: Fraction | None = _get_min_rho(budgets, next_cand)
+            q: Fraction | None = _get_min_rho(budgets, next_cand, limit = level_limit)
             if q is None:
                 continue
             
-            if q <= Fraction(1 * committeesize, level * n):
+            if q <= level_limit:
                 candidates_rho.append((next_cand, q))
 
         return candidates_rho
