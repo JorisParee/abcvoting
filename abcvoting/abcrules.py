@@ -31,7 +31,7 @@ from abcvoting.misc import sorted_committees, CandidateSet
 from abcvoting.randomized import get_randomization_algorithm, WeightedCandidateSet, sorted_weighted_committees, combined_weighted_committees
 from abcvoting.preferences import Profile
 from collections.abc import Callable
-from typing import Literal, TypeVar
+from typing import Any, Literal, TypeVar
 import copy
 from typing import no_type_check
 
@@ -4892,12 +4892,12 @@ def softmax_branching_algorithm(
             return str(obj)
 
     # keys are (frozenset(committee), hashable_situation)
-    pending = deque()
-    pending_samples: dict = {}
-    pending_states: dict = {}
+    pending: deque[tuple[frozenset, Any]] = deque()
+    pending_samples: dict[tuple[frozenset, Any], int | Fraction] = {}
+    pending_states: dict[tuple[frozenset, Any], tuple[CandidateSet, T]] = {}
     winning_committees: list[WeightedCandidateSet] = []
 
-    init_committee = CandidateSet()
+    init_committee: CandidateSet = CandidateSet()
     init_key = (frozenset(init_committee), _make_hashable(start_situation))
     pending.append(init_key)
     pending_samples[init_key] = 1 if total_sample_size is None else total_sample_size
@@ -4924,7 +4924,7 @@ def softmax_branching_algorithm(
 
     while pending:
         key = pending.pop()
-        num_samples = pending_samples.pop(key)
+        num_samples: int | Fraction = pending_samples.pop(key)
         committee, situation = pending_states.pop(key)
 
         available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
@@ -4957,7 +4957,10 @@ def softmax_branching_algorithm(
 
         for (next_cand, next_sample) in choices:
 
-            new_committee = CandidateSet(committee.union({next_cand}))
+            if next_cand == -1:
+                new_committee = committee
+            else:
+                new_committee = CandidateSet(committee.union({next_cand}))
             if len(new_committee) == committeesize:
                 winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
                 continue
@@ -5380,9 +5383,9 @@ def _softmax_gjcr(
 
         return ncl
     
-    def _gl(level, ncl):
+    def _gl(level, ncl) -> Fraction:
         a = ((committeesize * (committeesize + 1)) / (n * level)) * math.log(n * 1)
-        return math.e**(a*ncl)
+        return Fraction(math.e**(a*ncl))
 
     def _calculate_probabilities(
             gjcr_situation: Gjcr_situation, 
@@ -5398,9 +5401,13 @@ def _softmax_gjcr(
             ncl = _calculate_ncl(gjcr_situation=gjcr_situation, 
                                  cand=next_cand)
             if ncl > levels[level_index]:
-                candidates_sample_glncl.append((next_cand, Fraction(_gl(committeesize - level_index, ncl))))
+                candidates_sample_glncl.append((next_cand, _gl(committeesize - level_index, ncl)))
 
-        #TODO normalize to probabilities, but have a max in the bottom probability part.
+        # add dummy candidate if total odds are to low
+        total_probability = sum(sample[1] for sample in candidates_sample_glncl)
+        min_probability = _gl(committeesize - level_index, Fraction(n * (committeesize - level_index), committeesize))
+        if total_probability < min_probability:
+            candidates_sample_glncl.append((-1, min_probability - total_probability))
         
         return candidates_sample_glncl
     
@@ -5413,7 +5420,7 @@ def _softmax_gjcr(
         W = gjcr_situation[2]
         r = gjcr_situation[3]
 
-        if chosen_cand is not None:
+        if chosen_cand is not None and chosen_cand != -1:
             W = CandidateSet(W.union({chosen_cand}))
 
         if r == committeesize - 1:

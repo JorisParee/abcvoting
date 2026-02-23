@@ -158,7 +158,7 @@ all_tests[test_name] = {
     "rules": {
         MES_id: [{0, 1}],
         seq_phragmen_id: [{0, 1}],
-        gjcr_id: [{0, 1}],
+        gjcr_id: [{0, 1}, {0}, {1}],
     }
 }
 
