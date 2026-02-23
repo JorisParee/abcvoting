@@ -179,7 +179,7 @@ def test_randomized_rules():
         
         for rule_id, expected_result in test["rules"].items():
             start_time = time.time()
-            result: list[WeightedCandidateSet] | WeightedCandidateSet = abcrules.compute(
+            result: list[WeightedCandidateSet] | WeightedCandidateSet = abcrules.compute(# type: ignore
                 rule_id=rule_id,
                 profile=profile,
                 committeesize=committee_size,

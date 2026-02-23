@@ -135,7 +135,7 @@ class Profile:
 
     def total_weight(self):
         """
-        Return the totol weight of all voters, i.e., the sum of weights.
+        Return the total weight of all voters, i.e., the sum of weights.
 
         Returns
         -------
