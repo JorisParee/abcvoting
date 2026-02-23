@@ -1,3 +1,4 @@
+from fractions import Fraction
 from typing import Optional
 from abcvoting.preferences import Profile, Voter
 from prefsampling.approval import impartial, euclidean_threshold
@@ -46,17 +47,28 @@ def genProfile(num_voters, num_candidates, seed: Optional[int] = None, type = "e
 def genResult(profile, 
               committee_size, 
               rule_id,
-              exhaustive: bool = False
+              exhaustive: bool = False,
+              seed: int | None = None,
               ) -> list[WeightedCandidateSet]:
     rule = abcrules.Rule(rule_id)
 
-    result =  rule.compute(
-        profile= profile,
-        committeesize= committee_size,
-        max_num_of_committees = 1000 if not exhaustive else None,
-        exhaustive = exhaustive,
-    )
-
-    return result# type: ignore
+    if rule.is_randomized:
+        result = rule.compute(
+            profile= profile,
+            committeesize= committee_size,
+            max_num_of_committees = 1000 if not exhaustive else None,
+            exhaustive = exhaustive,
+            randomziation_seed = seed
+        )
+        return result # type: ignore
+    else :
+        result = rule.compute(
+            profile= profile,
+            committeesize= committee_size,
+            max_num_of_committees = 1000,
+            resolute = False,
+        )
+        weighted_result: list[WeightedCandidateSet] = [WeightedCandidateSet(candidateSet=committee, weight=Fraction(1)) for committee in result]
+        return weighted_result
     
 
