@@ -4936,7 +4936,7 @@ def softmax_branching_algorithm(
         odds = [item for item in odds if item[1] > 0]
 
         if len(odds) == 0:
-            new_situation = update_situation(copy.deepcopy(situation), None)
+            new_situation = update_situation(situation, None)
             output.details("Continue with same situation to next step as no candidate could be added")
             _append_situation(committee=committee, situation=new_situation, sample=num_samples)
             continue
@@ -4974,7 +4974,6 @@ def softmax_branching_algorithm(
             output.details(f'added new candidate {next_candidate} to committee {new_committee} with probability {next_sample}')
             _append_situation(committee=new_committee, situation=new_situation, sample=next_sample)
 
-            output.details(f'added new candidate {next_candidate} to committee {new_committee} with probability {next_sample}')
 
     return combined_weighted_committees(winning_committees)
 
@@ -5115,9 +5114,9 @@ def _softmax_equal_shares_algorithm(
         if rho is None:
             raise RuntimeError("Chosen candidate is not affordable, cannot calculate new budgets.")
 
-        new_budget = budgets.copy()
+        new_budget: dict[int, Fraction] = {}
         for v in candidate_approvers[chosen_cand]:
-            new_budget[v] -= min(budgets[v], rho)
+            new_budget[v] = budgets[v] - min(budgets[v], rho)
         return (level, new_budget)
 
     
@@ -5280,9 +5279,9 @@ def _softmax_seq_phragmen(
         if _s is None:
             raise RuntimeError("Chosen candidate is not affordable, cannot calculate new budgets.")
 
-        new_loads = loads.copy()
+        new_loads: dict[int, Fraction] = {}
         for v in candidate_approvers[chosen_cand]:
-                new_loads[v] += max(loads[v], _s)
+                new_loads[v] = loads[v] + max(loads[v], _s)
         return (loadSituation[0], levels, new_loads)
     
     def _template_softmax_equal_shares():
