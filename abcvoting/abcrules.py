@@ -4903,18 +4903,22 @@ def softmax_branching_algorithm(
     pending_samples[init_key] = 1 if total_sample_size is None else total_sample_size
     pending_states[init_key] = (init_committee, start_situation)
 
-    def _continue_with_situation(committee: CandidateSet, situation: T | None, sample: int | Fraction):
+    def _append_situation(committee: CandidateSet, situation: T | None, sample: int | Fraction):
         if situation is None:
+            output.details(f'Found winning committee {committee} with weight {sample}')
             winning_committees.append(WeightedCandidateSet(committee, sample))
             return
 
         key = (frozenset(committee), _make_hashable(situation))
         if key in pending_samples:
-            pending_samples[key] = pending_samples[key] + sample
+            new_weigth = pending_samples[key] + sample
+            pending_samples[key] = new_weigth
+            output.details(f'Combined situations for committee {committee}, added weight {sample} to total weight {new_weigth}')
         else:
             pending_samples[key] = sample
             pending.append(key)
             pending_states[key] = (committee, situation)
+            output.details(f'Added new situation for committee {committee}, new weight {sample}')
 
     def _normalize_weights(weights: list[Fraction]) -> list[Fraction]:
         total_weight = sum(weights)
@@ -4923,7 +4927,7 @@ def softmax_branching_algorithm(
         return [w / total_weight for w in weights]
 
     while pending:
-        key = pending.pop()
+        key = pending.popleft()
         num_samples: int | Fraction = pending_samples.pop(key)
         committee, situation = pending_states.pop(key)
 
@@ -4933,7 +4937,8 @@ def softmax_branching_algorithm(
 
         if len(odds) == 0:
             new_situation = update_situation(copy.deepcopy(situation), None)
-            _continue_with_situation(committee=committee, situation=new_situation, sample=num_samples)
+            output.details("Continue with same situation to next step as no candidate could be added")
+            _append_situation(committee=committee, situation=new_situation, sample=num_samples)
             continue
 
 
@@ -4955,18 +4960,21 @@ def softmax_branching_algorithm(
             raise ValueError("If not exhaustive, sample_size must be an integer.")
 
 
-        for (next_cand, next_sample) in choices:
+        for (next_candidate, next_sample) in choices:
 
-            if next_cand == -1:
+            if next_candidate == -1:
                 new_committee = committee
             else:
-                new_committee = CandidateSet(committee.union({next_cand}))
+                new_committee = CandidateSet(committee.union({next_candidate}))
             if len(new_committee) == committeesize:
                 winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
                 continue
 
-            new_situation = update_situation(copy.deepcopy(situation), next_cand)
-            _continue_with_situation(committee=new_committee, situation=new_situation, sample=next_sample)
+            new_situation = update_situation(copy.deepcopy(situation), next_candidate)
+            output.details(f'added new candidate {next_candidate} to committee {new_committee} with probability {next_sample}')
+            _append_situation(committee=new_committee, situation=new_situation, sample=next_sample)
+
+            output.details(f'added new candidate {next_candidate} to committee {new_committee} with probability {next_sample}')
 
     return combined_weighted_committees(winning_committees)
 
