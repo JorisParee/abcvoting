@@ -87,14 +87,28 @@ all_tests[test_name] = {
     "rules": {
         MES_id: [{0, 1}, {0, 2}],
         seq_phragmen_id: [{0, 1}, {0, 2}],
-        gjcr_id: [{0}],
+        gjcr_id: [{0, 1}, {0, 2}],
+    }
+}
+
+test_name = "3 candidates 1 full approval 2 medium and divided, k = 2"
+profile = Profile(3)
+profiles[test_name] = profile
+approval_sets = [{0, 1}, {0, 1}, {0, 1}, {0, 1}, {0}, {0}, {0, 2}, {0, 2}, {0, 2}, {0, 2}]
+profiles[test_name].add_voters(approval_sets)
+all_tests[test_name] = {
+    "committee_size": 2,
+    "rules": {
+        MES_id: [{0}],
+        seq_phragmen_id: [{0, 1}, {0, 2}],
+        gjcr_id: [{0}, {0, 1}, {0, 2}],
     }
 }
 
 test_name = "3 candidates 1 full approval 2 small and divided, k = 2"
 profile = Profile(3)
 profiles[test_name] = profile
-approval_sets = [{0, 1}, {0, 1}, {0, 1}, {0, 1}, {0}, {0}, {0, 2}, {0, 2}, {0, 2}, {0, 2}]
+approval_sets = [{0, 1}, {0, 1}, {0}, {0}, {0}, {0}, {0}, {0}, {0, 2}, {0, 2}]
 profiles[test_name].add_voters(approval_sets)
 all_tests[test_name] = {
     "committee_size": 2,
@@ -115,7 +129,7 @@ all_tests[test_name] = {
     "rules": {
         MES_id: [{0, 1, 2}],
         seq_phragmen_id: [{0, 1, 2}],
-        gjcr_id: [{0}],
+        gjcr_id: [{0, 1, 2}],
     }
 }
 
@@ -158,7 +172,7 @@ all_tests[test_name] = {
     "rules": {
         MES_id: [{0, 1}],
         seq_phragmen_id: [{0, 1}],
-        gjcr_id: [{0, 1}, {0}, {1}],
+        gjcr_id: [{0, 1}],
     }
 }
 
