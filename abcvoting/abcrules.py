@@ -19,6 +19,7 @@ MAX_NUM_OF_COMMITTEES_DEFAULT : None or int
     in `compute_*` functions.
 """
 
+from enum import Enum
 import functools
 import itertools
 import random
@@ -4779,77 +4780,95 @@ def _eph_algorithm(rule_id, profile, algorithm, committeesize, resolute, max_num
 #-------------------------------------------------------
 
 T = TypeVar("T")
+class UpdateSignal(Enum):
+    SUCCESS = "success"
+    NEXT_LEVEL = "next_level"
+    RETURN_COMMITTEE = "return_committee"
+    FAIL = "fail"
+
+class OddsFunctions(Enum):
+    property = "property"
+    uniform = "uniform"
+    exponential = "exponential"
+
 def softmax_branching_algorithm(
-        start_situation: T,
-        odds_calculator: Callable[[T, list[Candidate]], list[tuple[Candidate, Fraction]]],
-        update_situation: Callable[[T, Candidate | None], T | None],
-        transform_probabilities: Callable[[list[Fraction]], list[Fraction]] | None | str,
-
-        randomization_function: Callable[[list[Candidate], list[Fraction], int], list[tuple[Candidate, int]]] | None,
-        total_sample_size: int | None,
-
         profile: Profile,
         committeesize: int,
 
+        start_situation: T,
+        levels: list[Fraction],
+
+        #function that receives a situtation (with level and iteration) together with the list of candidates
+        #and returns per candidate the value of this candidate.
+        candidate_values_calculator: Callable[[T, Fraction, int, list[Candidate]], list[tuple[Candidate, Fraction]]],
+        #Function that receives the current situation (with levels and current iteration) together with the currently selected candidate
+        #and returns the new situation when selecting this candidate, UpdateSignal can sign NEXT_LEVEL for a level increase of RETURN_COMMITTEE for the end of the run.
+        update_situation: Callable[[T, list[Fraction], int, Candidate], tuple[T, UpdateSignal]],
+        
+        #Function that is used to sample. None is equivalent to exhaustive branching.
+        sample_function: Callable[[list[Candidate], list[Fraction], int], list[tuple[Candidate, int]]] | None,
+        
+        total_sample_size: int | None,
+
+        start_iteration: int = 0,
+        
+        start_committee: CandidateSet = CandidateSet(),
+
+        #Function that can be used to define how the values for candidates get transformed to their probability
+        odds_function: Callable[[Fraction, Fraction, int], Fraction] | str = lambda x, _, __: x,
+
+
 ) -> list[WeightedCandidateSet]:
-    if total_sample_size is not None and randomization_function is None:
-        raise ValueError("If sample_size is not None, randomization_function must be provided.")
+    if total_sample_size is not None and sample_function is None:
+        raise ValueError("If sample_size is not None, sample_function must be provided.")
 
-    def property_probabilities_transform(probs: list[Fraction]) -> list[Fraction]:
-        return probs
+    exhoustive_branching = (total_sample_size == None)
 
-    def uniform_probabilities_transform(probs: list[Fraction]) -> list[Fraction]:
-        n = len(probs)
-        if n == 0:
-            return probs
-        uniform_prob = Fraction(1, n)
-        return [uniform_prob for _ in probs]
-
-    def exponential_probability_transform(probs: list[Fraction]) -> list[Fraction]:
-        #softmax transformation
-        exp_probs = [2 ** p for p in probs]  # use base 2 to avoid too large numbers
-        total = sum(exp_probs)
+    def proportional_distribution(values: list[Fraction]) -> list[Fraction]:
+        if len(values) == 0:
+            return []
+        total = sum(values)
         if total == 0:
-            return probs
-        return [Fraction(p) / Fraction(total) for p in exp_probs]
-    
-    def reverse_property(probs: list[Fraction]) -> list[Fraction]:
-        # invert each probability p -> 1/p, but avoid ZeroDivisionError for p == 0
-        inverted: list[Fraction] = []
-        for p in probs:
-            if p.numerator == 0:
-                # keep zeros as zeros (inverse undefined) to avoid exceptions
-                inverted.append(Fraction(0, 1))
-                print("Warning: encountered zero probability during reversal; keeping as zero.")
-            else:
-                inverted.append(Fraction(p.denominator, p.numerator))
-        return inverted
+            ValueError("total probability 0 is impossible")
+        return [prob/total for prob in values]
 
-    if transform_probabilities is None:
-        transform_probabilities_function = property_probabilities_transform
-    elif callable(transform_probabilities):
-        transform_probabilities_function = transform_probabilities
-    elif isinstance(transform_probabilities, str):
-        transform_probabilities_string = transform_probabilities
+    def uniform_distribution(values: list[Fraction]) -> list[Fraction]:
+        n = len(values)
+        if n == 0:
+            return []
+        weight = Fraction(1, n)
+        return [weight for _ in values]
+
+    def exponential_distribution(values: list[Fraction]) -> list[Fraction]:
+        #softmax transformation
+        exp_probs = [Fraction(2 ** p.numerator, p.denominator) for p in values]  # use base 2 to avoid too large numbers
+        return proportional_distribution(exp_probs)
+    
+
+    if callable(odds_function):
+        transform_probabilities_function = lambda values, level, iteration: proportional_distribution([odds_function(p, level, iteration) for p in values])
+    elif isinstance(odds_function, str):
+        transform_probabilities_string = odds_function
         reverse = False
         if transform_probabilities_string.startswith("reverse-"):
             reverse = True
             transform_probabilities_string = transform_probabilities_string[len("reverse-") :]
-        if transform_probabilities_string == "direct_property":
-            transform_probabilities_function = property_probabilities_transform
+
+        if transform_probabilities_string == "property":
+            transform_probabilities_function = lambda values, _, __: proportional_distribution(values)
         elif transform_probabilities_string == "uniform":
-            transform_probabilities_function = uniform_probabilities_transform
+            transform_probabilities_function = lambda values, _, __: uniform_distribution(values)
         elif transform_probabilities_string == "exponential":
-            transform_probabilities_function = exponential_probability_transform
+            transform_probabilities_function = lambda values, _, __: exponential_distribution(values)
         else:
-            raise ValueError("transform_probabilities is undefined function: ", transform_probabilities)
+            raise ValueError("odds_function is undefined function: ", odds_function)
         if reverse:
             _base_transform = transform_probabilities_function
-            def _wrapped(probs: list[Fraction]) -> list[Fraction]:
-                return _base_transform(reverse_property(probs))
-            transform_probabilities_function = _wrapped
+            transform_probabilities_function = lambda values, level, iteration: _base_transform(
+                [0 if v.numerator == 0 else Fraction(v.denominator, v.numerator) for v in values], 
+                level, iteration)
     else:
-        raise ValueError("transform_probabilities is neither None, nor a function, nor a string.")
+        raise ValueError("transform_probabilities is neither a function, nor a string.")
 
 
     # Replace the list-based queue with a deque + dicts for O(1) lookups and accumulation.
@@ -4891,89 +4910,132 @@ def softmax_branching_algorithm(
         except Exception:
             return str(obj)
 
-    # keys are (frozenset(committee), hashable_situation)
-    pending: deque[tuple[frozenset, Any]] = deque()
-    pending_samples: dict[tuple[frozenset, Any], int | Fraction] = {}
-    pending_states: dict[tuple[frozenset, Any], tuple[CandidateSet, T]] = {}
+    # keys are (frozenset(committee), iteration, hashable_situation)
+    pending: deque[tuple[frozenset, int, Any]] = deque()
+    pending_samples: dict[tuple[frozenset, int, Any], tuple[int | Fraction, Fraction]] = {}
+    pending_states: dict[tuple[frozenset, int, Any], tuple[CandidateSet, int, T]] = {}
     winning_committees: list[WeightedCandidateSet] = []
 
-    init_committee: CandidateSet = CandidateSet()
-    init_key = (frozenset(init_committee), _make_hashable(start_situation))
+    init_committee: CandidateSet = start_committee
+    init_key = (frozenset(init_committee), 0, _make_hashable(start_situation))
     pending.append(init_key)
-    pending_samples[init_key] = 1 if total_sample_size is None else total_sample_size
-    pending_states[init_key] = (init_committee, start_situation)
+    pending_samples[init_key] = (1, Fraction(1)) if total_sample_size is None else (total_sample_size, Fraction(1))
+    pending_states[init_key] = (init_committee, 0, start_situation)
 
-    def _append_situation(committee: CandidateSet, situation: T | None, sample: int | Fraction):
-        if situation is None:
-            output.details(f'Found winning committee {committee} with weight {sample}')
-            winning_committees.append(WeightedCandidateSet(committee, sample))
-            return
+    # def _continue_with_next(committee: CandidateSet, situation: T | None, iteration: int, sample: int | Fraction, precise: Fraction):
+    #     if situation is None:
+    #         winning_committees.append(WeightedCandidateSet(committee, weight=sample))
+    #         return
 
-        key = (frozenset(committee), _make_hashable(situation))
+    #     key = (frozenset(committee), iteration, _make_hashable(situation))
+    #     if key in pending_samples:
+    #         new_weigth = (pending_samples[key][0] + sample, pending_samples[key][1] + precise)
+    #         pending_samples[key] = new_weigth
+    #         output.details(f'Combined situations for committee {committee}, added weight {sample} to total weight {new_weigth}')
+    #     else:
+    #         pending_samples[key] = (sample, precise)
+    #         pending.append(key)
+    #         pending_states[key] = (committee, iteration, situation)
+    #         output.details(f'Added new situation for committee {committee}, new weight {sample}')
+
+
+    def _add_situation(situation: T, 
+                            committee: CandidateSet, 
+                            iteration: int,                            
+                            sample: int | Fraction,
+                            precise: Fraction):
+        key = (frozenset(committee), iteration, _make_hashable(situation))
         if key in pending_samples:
-            new_weigth = pending_samples[key] + sample
+            new_weigth = (pending_samples[key][0] + sample, pending_samples[key][1] + precise)
             pending_samples[key] = new_weigth
             output.details(f'Combined situations for committee {committee}, added weight {sample} to total weight {new_weigth}')
         else:
-            pending_samples[key] = sample
+            pending_samples[key] = (sample, precise)
             pending.append(key)
-            pending_states[key] = (committee, situation)
-            output.details(f'Added new situation for committee {committee}, new weight {sample}')
+            pending_states[key] = (committee, iteration, situation)
+            output.details(f'Added new situation for committee {committee}, set weight {sample}')
 
-    def _normalize_weights(weights: list[Fraction]) -> list[Fraction]:
-        total_weight = sum(weights)
-        if total_weight == 0:
-            return weights
-        return [w / total_weight for w in weights]
+
+    def _continue_with(situation: T, 
+                            committee: CandidateSet, 
+                            iteration: int,
+                            newCandidate: Candidate | None, # -1 is dummy candidate, None is no candidate.
+                            sample: int | Fraction,
+                            precise: Fraction,
+                            ): #-> tuple[T | None, #None if this branch should end with the current committee, otherwise the new situation
+                                  #  CandidateSet,
+                                   # int]:
+
+        if newCandidate is not None and newCandidate >= 0:
+            committee = CandidateSet(committee.union({newCandidate}))
+
+        if len(committee) >= committeesize:
+            winning_committees.append(WeightedCandidateSet(committee, weight=sample))
+            output.details(f"committy fully filled, returned {winning_committees[-1]}")
+            return
+
+        if newCandidate is None:
+            new_situation = situation
+            update_signal = UpdateSignal.NEXT_LEVEL
+        else:
+            new_situation, update_signal = update_situation(situation, levels, iteration, newCandidate)
+
+        if update_signal == UpdateSignal.FAIL:
+            ValueError("update_situation should not return FAIL")
+        
+        if update_signal == UpdateSignal.NEXT_LEVEL:
+            iteration += 1
+        
+        if iteration >= len(levels):
+            update_signal = UpdateSignal.RETURN_COMMITTEE
+
+        if update_signal == UpdateSignal.RETURN_COMMITTEE:
+            winning_committees.append(WeightedCandidateSet(committee, weight=sample))
+            output.details(f"signaled to return, returned {winning_committees[-1]}")
+            return
+
+        _add_situation(new_situation, committee, iteration, sample, precise)
+
+        
 
     while pending:
         key = pending.popleft()
-        num_samples: int | Fraction = pending_samples.pop(key)
-        committee, situation = pending_states.pop(key)
+        num_samples, exact = pending_samples.pop(key)
+        committee, iteration, situation = pending_states.pop(key)
 
         available_candidates: list[Candidate] = [cand for cand in profile.candidates if cand not in committee]
-        odds: list[tuple[Candidate, Fraction]] = odds_calculator(situation, available_candidates)
-        odds = [item for item in odds if item[1] > 0]
+        selection_probabilities: list[tuple[Candidate, Fraction]] = candidate_values_calculator(situation, levels[iteration], iteration, available_candidates)
+        selection_probabilities = [candidate for candidate in selection_probabilities if candidate[1] > 0]
 
-        if len(odds) == 0:
-            new_situation = update_situation(situation, None)
-            output.details("Continue with same situation to next step as no candidate could be added")
-            _append_situation(committee=committee, situation=new_situation, sample=num_samples)
+        if len(selection_probabilities) == 0:
+            output.details(f"Continue with same situation to next step as no candidate could be added to {committee}")
+            _continue_with(situation, committee, iteration, None, num_samples, exact)
             continue
 
 
-        candidates: list[Candidate] = [item[0] for item in odds]
-        weights: list[Fraction] = [item[1] for item in odds]
-        weights = transform_probabilities_function(weights)
-        weights = _normalize_weights(weights)
-        choices: list[tuple[Candidate, Fraction | int]] = []
-        if total_sample_size is None:
-            exhaustive_choices: list[tuple[Candidate, Fraction | int]] = [(c, w * num_samples) for (c, w) in zip(candidates, weights)]
+        candidates: list[Candidate] = [item[0] for item in selection_probabilities]
+        weights: list[Fraction] = [item[1] for item in selection_probabilities]
+        weights = transform_probabilities_function(weights, levels[iteration], iteration)
+
+        choices: list[tuple[Candidate, Fraction | int, Fraction]] = []
+        
+        branching_values = [w * exact for w in weights]
+
+        if exhoustive_branching:
+            exhaustive_choices: list[tuple[Candidate, Fraction | int, Fraction]] = [(c, w,  w) for (c, w) in zip(candidates, branching_values)]
             choices = exhaustive_choices
-        elif randomization_function is None:
+        elif sample_function is None:
             raise ValueError("If not exhaustive, randomization_function must be provided.")
         elif isinstance(num_samples, int):
-            choiceslist: list[tuple[Candidate, int]] = randomization_function(candidates, weights, num_samples)
-            sampled_choices: list[tuple[Candidate, int | Fraction]] = [item for item in choiceslist if item[1] > 0]
+            choiceslist: list[tuple[Candidate, int]] = sample_function(candidates, weights, num_samples)
+            sampled_choices: list[tuple[Candidate, int | Fraction, Fraction]] = [(sample[0], sample[1], w) for (sample, w) in zip(choiceslist, branching_values) if sample[1] > 0]
             choices = sampled_choices
         else:
             raise ValueError("If not exhaustive, sample_size must be an integer.")
 
 
-        for (next_candidate, next_sample) in choices:
-
-            if next_candidate == -1:
-                new_committee = committee
-            else:
-                new_committee = CandidateSet(committee.union({next_candidate}))
-            if len(new_committee) == committeesize:
-                winning_committees.append(WeightedCandidateSet(new_committee, next_sample))
-                continue
-
-            new_situation = update_situation(copy.deepcopy(situation), next_candidate)
-            output.details(f'added new candidate {next_candidate} to committee {new_committee} with probability {next_sample}')
-            _append_situation(committee=new_committee, situation=new_situation, sample=next_sample)
-
+        for (next_candidate, next_sample, branching_value) in choices:
+            _continue_with(situation, committee, iteration, next_candidate, next_sample, branching_value)
 
     return combined_weighted_committees(winning_committees)
 
@@ -5039,7 +5101,8 @@ def compute_softmax_equal_shares(
     )
 
 
-type BudgetSituation = tuple[int, dict[int, Fraction]]
+#BudgetSituation consist of a dictionary indicating per candidate the available budget
+type BudgetSituation = dict[Candidate, Fraction]
 def _softmax_equal_shares_algorithm(
         profile,
         committeesize,
@@ -5049,22 +5112,29 @@ def _softmax_equal_shares_algorithm(
         randomziation_seed,
         sample_size,
 ):
-    start_budgets: BudgetSituation = (committeesize, {vi: Fraction(1) for vi, voter in enumerate(profile)})
+    start_budgets: BudgetSituation = {vi: Fraction(1) for vi, voter in enumerate(profile)}
+    start_committee = CandidateSet()
     n = profile.total_weight()
+    levels = [Fraction(committeesize, l * n) for l in reversed(range(1,committeesize+1))]
+
     candidate_approvers = _build_candidate_approvers(profile)
 
-
+    #Given the budgets and a candidate calculates the rho (cost) of adding this candidate
+    #Returns None if a candidate cannot be baught (or cost goes above the limit)
     def _get_min_rho(
             budgets: dict[int, Fraction], 
-            cand: Candidate,
+            candidate: Candidate,
             limit: Fraction | None = None
             ) -> Fraction | None:
-        rich: set[int] = set(candidate_approvers[cand])
+        rich: set[int] = set(candidate_approvers[candidate])
         poor: set[int] = set()
+
         if sum(budgets[v] * profile[v].weight for v in rich) < 1:
             return None  # not sufficient budget available
+        
         if limit is not None and Fraction(1, sum(profile[v].weight for v in rich)) > limit:
             return None  # will exceed level limit
+        
         while len(rich) > 0:
             poor_budget: Fraction | Literal[0] = sum(Fraction(budgets[v] * profile[v].weight) for v in poor)
             _q: Fraction = Fraction(1 - poor_budget, sum(profile[v].weight for v in rich))
@@ -5074,67 +5144,67 @@ def _softmax_equal_shares_algorithm(
                 return _q
             rich -= new_poor
             poor.update(new_poor)
+        
         return None  # not sufficient budget available
 
-    def _calculate_probabilities(
-            budgetsSituation: BudgetSituation, 
+    def _calculate_rhos(
+            budgets: BudgetSituation, 
+            level: Fraction,
+            iteration: int,
             candidates: list[Candidate]
             ) -> list[tuple[Candidate, Fraction]]:
-        budgets: dict[int, Fraction] = budgetsSituation[1]
-        level = budgetsSituation[0]
 
         #calculate the probabilities for each candidate based on their min q and the slack level level
-        available_candidates = [cand for cand in candidates]
         candidates_rho = []
-        for next_cand in available_candidates:
-            level_limit = Fraction(1 * committeesize, level * n)
+        for next_cand in candidates:
             #calculate the min q for this candidate same as normal equal shares
-            q: Fraction | None = _get_min_rho(budgets, next_cand, limit = level_limit)
+            q: Fraction | None = _get_min_rho(budgets, next_cand, limit = level)
             if q is None:
                 continue
             
-            if q <= level_limit:
+            if q <= level:
                 candidates_rho.append((next_cand, q))
 
         return candidates_rho
 
     def _update_budgets(
-            budgetsSituation: BudgetSituation, 
-            chosen_cand: Candidate | None
-            ) -> BudgetSituation | None:
-        budgets: dict[int, Fraction] = budgetsSituation[1]
-        level = budgetsSituation[0]
-
-        if chosen_cand is None:
-            if level == 1:
-                return None
-            return (level - 1, budgets)
+            budgets: BudgetSituation, 
+            levels: list[Fraction],
+            iteration: int,
+            chosen_cand: Candidate
+            ) -> tuple[BudgetSituation, UpdateSignal]:
+        level = levels[iteration]
 
         rho = _get_min_rho(budgets, chosen_cand)
         if rho is None:
             raise RuntimeError("Chosen candidate is not affordable, cannot calculate new budgets.")
+            return (budgets, UpdateSignal.FAIL)
 
         new_budget: dict[int, Fraction] = {}
-        for v in candidate_approvers[chosen_cand]:
-            new_budget[v] = budgets[v] - min(budgets[v], rho)
-        return (level, new_budget)
+        for vi, voter in enumerate(profile):
+            if vi in candidate_approvers[chosen_cand]:
+                new_budget[vi] = budgets[vi] - min(budgets[vi], rho)
+            else:
+                new_budget[vi] = budgets[vi]
+        return (new_budget, UpdateSignal.SUCCESS)
 
     
     
     def _template_softmax_equal_shares():
         return functools.partial(
             softmax_branching_algorithm,
-            odds_calculator = _calculate_probabilities,
+            candidate_values_calculator = _calculate_rhos,
             update_situation = _update_budgets,
-            transform_probabilities= "reverse-exponential"
+            odds_function = "reverse-exponential"
         )
 
     if algorithm == "standard":
         winning_committees = _template_softmax_equal_shares()(
             start_situation = start_budgets,
             profile=profile,
+            levels = levels,
             committeesize=committeesize,
-            randomization_function = get_randomization_algorithm(
+            sample_function = get_randomization_algorithm(
                 randomization_algorithm_id = randomization_method,
                 seed = randomziation_seed,
                 ),
@@ -5193,7 +5263,7 @@ def compute_softmax_seq_phragmen(
     )
 
 
-type LoadSituation = tuple[int, list[Fraction], dict[int, Fraction]]
+type LoadSituation = dict[int, Fraction]
 
 def _softmax_seq_phragmen(
         profile: Profile,
@@ -5209,19 +5279,20 @@ def _softmax_seq_phragmen(
     candidate_approvers = _build_candidate_approvers(profile)
 
     load_levels_minimal = [Fraction(committeesize, n)]
-    load_levels_small = [Fraction(committeesize, n), -1 ]
+    load_levels_small = [Fraction(committeesize, n), committeesize * n + 1 ]
+    load_levels_medium = [Fraction(level, n) for level in range(1, committeesize + 1)]
     load_levels_all = [Fraction(level, n) for level in range(1, committeesize * n + 1)]
 
 
-    start_loads: LoadSituation = (0, load_levels_all, {vi: Fraction(0) for vi, voter in enumerate(profile)})
+    start_loads: LoadSituation = {vi: Fraction(0) for vi, voter in enumerate(profile)}
 
 
     def _get_min_load_phragmen(
             loadSituation: LoadSituation, 
+            level: Fraction,
             cand: Candidate
             ) -> Fraction | None:
-        loads: dict[int, Fraction] = loadSituation[2]
-        level: Fraction = loadSituation[1][loadSituation[0]]
+        loads: dict[int, Fraction] = loadSituation
         
         contributers: set[int] = set(candidate_approvers[cand])
 
@@ -5240,20 +5311,20 @@ def _softmax_seq_phragmen(
             contributers -= not_contributing
         return None  # not sufficient budget available
 
-    def _calculate_probabilities(
-            loadSituation: LoadSituation, 
+    def _calculate_inducedLoads(
+            loadSituation: LoadSituation,
+            level: Fraction,
+            iteration: int,
             candidates: list[Candidate]
             ) -> list[tuple[Candidate, Fraction]]:
-        loads: dict[int, Fraction] = loadSituation[2]
-        levels: list[Fraction] = loadSituation[1]
-        level: Fraction = levels[loadSituation[0]]
+        loads: dict[int, Fraction] = loadSituation
 
         #calculate the probabilities for each candidate based on their min q and the slack level level
         available_candidates = [cand for cand in candidates]
         candidates_s: list[tuple[Candidate, Fraction]] = []
         for next_cand in available_candidates:
             #calculate the min q for this candidate same as normal equal shares
-            s = _get_min_load_phragmen((loadSituation[0], levels, loads), next_cand)
+            s = _get_min_load_phragmen(loads, level, next_cand)
             if s is None:
                 continue
             
@@ -5264,40 +5335,39 @@ def _softmax_seq_phragmen(
 
     def _update_loads(
             loadSituation: LoadSituation, 
-            chosen_cand: Candidate | None
-            ) -> LoadSituation | None:
-        loads: dict[int, Fraction] = loadSituation[2]
-        levels: list[Fraction] = loadSituation[1]
-        level = levels[loadSituation[0]]
+            levels: list[Fraction],
+            iteration: int,
+            chosen_cand: Candidate
+            ) -> tuple[LoadSituation, UpdateSignal]:
+        loads: dict[int, Fraction] = loadSituation
 
-        if chosen_cand is None:
-            if loadSituation[0] == len(levels) - 1:
-                return None
-            return (loadSituation[0] + 1, levels, loads)
-
-        _s = _get_min_load_phragmen(loadSituation=loadSituation, cand=chosen_cand)
+        _s = _get_min_load_phragmen(loadSituation=loadSituation, level=levels[iteration], cand=chosen_cand)
         if _s is None:
             raise RuntimeError("Chosen candidate is not affordable, cannot calculate new budgets.")
 
         new_loads: dict[int, Fraction] = {}
-        for v in candidate_approvers[chosen_cand]:
-                new_loads[v] = loads[v] + max(loads[v], _s)
-        return (loadSituation[0], levels, new_loads)
+        for vi, voter in enumerate(profile):
+            if vi in candidate_approvers[chosen_cand]:
+                new_loads[vi] = loads[vi] + max(loads[vi], _s)
+            else:
+                new_loads[vi] = loads[vi]
+        return(new_loads, UpdateSignal.SUCCESS)
     
-    def _template_softmax_equal_shares():
+    def _template_seq_phragmen():
         return functools.partial(
             softmax_branching_algorithm,
-            odds_calculator = _calculate_probabilities,
+            candidate_values_calculator = _calculate_inducedLoads,
             update_situation = _update_loads,
-            transform_probabilities="exponential"
+            odds_function="exponential"
         )
 
     if algorithm == "standard":
-        winning_committees = _template_softmax_equal_shares()(
+        winning_committees = _template_seq_phragmen()(
             start_situation = start_loads,
             profile=profile,
+            levels=load_levels_all,
             committeesize=committeesize,
-            randomization_function = get_randomization_algorithm(
+            sample_function= get_randomization_algorithm(
                 randomization_algorithm_id = randomization_method,
                 seed = randomziation_seed,
                 ),
@@ -5359,7 +5429,7 @@ def compute_softmax_gjcr(
     )
 
 
-type Gjcr_situation = tuple[int, list[Fraction], CandidateSet, int]
+type Gjcr_situation = tuple[CandidateSet, int]
 def _softmax_gjcr(
         profile: Profile,
         committeesize,
@@ -5373,17 +5443,16 @@ def _softmax_gjcr(
     n = sum(voter.weight for voter in profile)
     candidate_approvers = _build_candidate_approvers(profile)
 
-    levels = [Fraction(level * n, committeesize + 1) for level in reversed(range(1, committeesize + 1))]
+    levels = [Fraction(l * n, committeesize + 1) for l in reversed(range(1, committeesize + 1))]
 
-    start_situation: Gjcr_situation = (0, levels, CandidateSet(), 0)
+    start_situation: Gjcr_situation = (CandidateSet(), 0)
 
     def _calculate_ncl(
             gjcr_situation: Gjcr_situation,
+            level: Fraction,
             cand: Candidate
         ) -> int:
-        levels = gjcr_situation[1]
-        level = len(levels) - gjcr_situation[0]
-        W = gjcr_situation[2]
+        W = gjcr_situation[0]
 
         Ncl = [v for v in candidate_approvers[cand] if len(set.intersection(profile[v].approved, W)) < level]
         ncl = sum(profile[v].weight for v in Ncl)
@@ -5394,20 +5463,22 @@ def _softmax_gjcr(
         a = ((committeesize * (committeesize + 1)) / (n * level)) * math.log(n * 1)
         return Fraction(math.e**(a*ncl))
 
-    def _calculate_probabilities(
-            gjcr_situation: Gjcr_situation, 
+    def _calculate_values(
+            gjcr_situation: Gjcr_situation,
+            level: Fraction,
+            iteration: int,
             candidates: list[Candidate]
             ) -> list[tuple[Candidate, Fraction]]:
-        level_index = gjcr_situation[0]
-        levels = gjcr_situation[1]
+        level_index = iteration
 
         #calculate the probabilities for each candidate based on their ncl and the slack level level
         available_candidates = [cand for cand in candidates]
         candidates_sample_glncl: list[tuple[Candidate, Fraction]] = []
         for next_cand in available_candidates:
-            ncl = _calculate_ncl(gjcr_situation=gjcr_situation, 
+            ncl = _calculate_ncl(gjcr_situation=gjcr_situation,
+                                 level=level, 
                                  cand=next_cand)
-            if ncl > levels[level_index]:
+            if ncl > level:
                 candidates_sample_glncl.append((next_cand, _gl(committeesize - level_index, ncl)))
 
         # add dummy candidate if total odds are to low
@@ -5420,38 +5491,40 @@ def _softmax_gjcr(
     
     def _update_gjcr_situation(
             gjcr_situation: Gjcr_situation, 
-            chosen_cand: Candidate | None
-            ) -> Gjcr_situation | None:
-        level_index = gjcr_situation[0]
-        levels = gjcr_situation[1]
-        W = gjcr_situation[2]
-        r = gjcr_situation[3]
+            levels: list[Fraction],
+            iteration: int,
+            chosen_cand: Candidate
+            ) -> tuple[Gjcr_situation, UpdateSignal]:
+        level_index = iteration
+        W = gjcr_situation[0]
+        r = gjcr_situation[1]
 
         if chosen_cand is not None and chosen_cand != -1:
             W = CandidateSet(W.union({chosen_cand}))
 
         if r == committeesize - 1:
             if level_index == len(levels) - 1:
-                return None
-            return (level_index + 1, levels, W, 0)
+                return gjcr_situation, UpdateSignal.RETURN_COMMITTEE
+            return (W, 0), UpdateSignal.NEXT_LEVEL
         else:
-            return (level_index, levels, W, r + 1)
+            return (W, r + 1), UpdateSignal.SUCCESS
 
         
     def _template_softmax_gjcr():
         return functools.partial(
             softmax_branching_algorithm,
-            odds_calculator = _calculate_probabilities,
+            candidate_values_calculator = _calculate_values,
             update_situation = _update_gjcr_situation,
-            transform_probabilities= "direct_property"
+            odds_function= "property"
         )
     
     if algorithm == "standard":
         winning_committees = _template_softmax_gjcr()(
             start_situation = start_situation,
             profile=profile,
+            levels=levels,
             committeesize=committeesize,
-            randomization_function = get_randomization_algorithm(
+            sample_function = get_randomization_algorithm(
                 randomization_algorithm_id = randomization_method,
                 seed = randomziation_seed,
                 ),
