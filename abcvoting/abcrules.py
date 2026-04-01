@@ -4788,8 +4788,10 @@ class UpdateSignal(Enum):
 
 class OddsFunctions(Enum):
     property = "property"
+    reverse_property = "reverse-property"
     uniform = "uniform"
     exponential = "exponential"
+    reverse_exponential = "reverse-exponential"
 
 def softmax_branching_algorithm(
         profile: Profile,
@@ -4815,7 +4817,7 @@ def softmax_branching_algorithm(
         start_committee: CandidateSet = CandidateSet(),
 
         #Function that can be used to define how the values for candidates get transformed to their probability
-        odds_function: Callable[[Fraction, Fraction, int], Fraction] | str = lambda x, _, __: x,
+        odds_function: Callable[[Fraction, Fraction, int], Fraction] | OddsFunctions = lambda x, _, __: x,
 
 
 ) -> list[WeightedCandidateSet]:
@@ -4847,18 +4849,18 @@ def softmax_branching_algorithm(
 
     if callable(odds_function):
         transform_probabilities_function = lambda values, level, iteration: proportional_distribution([odds_function(p, level, iteration) for p in values])
-    elif isinstance(odds_function, str):
-        transform_probabilities_string = odds_function
+    elif isinstance(odds_function, OddsFunctions):
+        transform_probabilities_enum = odds_function.value
         reverse = False
-        if transform_probabilities_string.startswith("reverse-"):
+        if transform_probabilities_enum.startswith("reverse-"):
             reverse = True
-            transform_probabilities_string = transform_probabilities_string[len("reverse-") :]
+            transform_probabilities_enum = transform_probabilities_enum[len("reverse-") :]
 
-        if transform_probabilities_string == "property":
+        if transform_probabilities_enum == "property":
             transform_probabilities_function = lambda values, _, __: proportional_distribution(values)
-        elif transform_probabilities_string == "uniform":
+        elif transform_probabilities_enum == "uniform":
             transform_probabilities_function = lambda values, _, __: uniform_distribution(values)
-        elif transform_probabilities_string == "exponential":
+        elif transform_probabilities_enum == "exponential":
             transform_probabilities_function = lambda values, _, __: exponential_distribution(values)
         else:
             raise ValueError("odds_function is undefined function: ", odds_function)
@@ -5195,7 +5197,7 @@ def _softmax_equal_shares_algorithm(
             softmax_branching_algorithm,
             candidate_values_calculator = _calculate_rhos,
             update_situation = _update_budgets,
-            odds_function = "reverse-exponential"
+            odds_function = OddsFunctions.reverse_exponential
         )
 
     if algorithm == "standard":
@@ -5358,7 +5360,7 @@ def _softmax_seq_phragmen(
             softmax_branching_algorithm,
             candidate_values_calculator = _calculate_inducedLoads,
             update_situation = _update_loads,
-            odds_function="exponential"
+            odds_function= OddsFunctions.exponential
         )
 
     if algorithm == "standard":
@@ -5515,7 +5517,7 @@ def _softmax_gjcr(
             softmax_branching_algorithm,
             candidate_values_calculator = _calculate_values,
             update_situation = _update_gjcr_situation,
-            odds_function= "property"
+            odds_function= OddsFunctions.property
         )
     
     if algorithm == "standard":
