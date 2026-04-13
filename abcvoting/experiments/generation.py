@@ -8,7 +8,10 @@ from abcvoting.randomized import WeightedCandidateSet
 
 
 
-def genProfile(num_voters, num_candidates, seed: Optional[int] = None, type = "euclidean-2D") -> Profile:
+def genProfile(num_voters, 
+               num_candidates, 
+               seed: Optional[int] = None, 
+               type = "euclidean-2D") -> Profile:
     profile = Profile(num_candidates)
 
     if type == "impartial":
