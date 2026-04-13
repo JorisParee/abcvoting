@@ -112,7 +112,7 @@ def property_overlap_fraction(result: list[WeightedCandidateSet],
                               property: Callable[[CandidateSet], bool]
                               ) -> Fraction:
     result = normalizeLottery(result)
-    overlap_weight = sum(wc.weight for wc in result if property(wc.candidateSet))
+    overlap_weight = sum(wc.weight for wc in result if (len(wc.candidateSet) != 0 and property(wc.candidateSet)))
     return Fraction(overlap_weight)
 
 def EJRplus_fraction(result: list[WeightedCandidateSet],
@@ -147,7 +147,7 @@ def shannon_entropy(result: list[WeightedCandidateSet]) -> float:
     result = normalizeLottery(result)
     entropy = 0.0
     for wc in result:
-        p = wc.weight
+        p = float(wc.weight)
         if p > 0:
             entropy -= p * math.log2(p)
     return entropy
