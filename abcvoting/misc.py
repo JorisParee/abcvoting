@@ -2,10 +2,13 @@
 Miscellaneous functions for committees (i.e., subsets of candidates).
 """
 
+import json
 import math
+from fractions import Fraction
 import numpy as np
 from time import perf_counter
 import itertools
+from abcvoting.randomized import WeightedCandidateSet
 
 FLOAT_ISCLOSE_REL_TOL = 1e-12
 """
@@ -21,6 +24,38 @@ The absolute tolerance when comparing floats.
 See also: `math.isclose() <https://docs.python.org/3/library/math.html#math.isclose>`_.
 """
 
+
+def safe_str(value):
+    """Return a string for values that may be large Fractions or related objects."""
+    if isinstance(value, Fraction):
+        if value.numerator == 0:
+            return "0"
+        if value.numerator.bit_length() > 14000 or value.denominator.bit_length() > 14000:
+            return f"<Fraction {value.numerator.bit_length()} bitlength/{value.denominator.bit_length()} bitlength >"
+        return f"{value.numerator}/{value.denominator}"
+    return str(value)
+
+def rounded_fraction(value: Fraction, denominator_digits: int | None) -> Fraction:
+    """Returns a fraction that limits the denominator to at most denominator_digits digits, by rounding the value to the closest fraction with denominator of at most that size."""
+    if denominator_digits is None:
+        return value
+    return value.limit_denominator(10**denominator_digits)
+
+
+class CustomEndoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, Fraction):
+            return {"__type__": "Fraction", "numerator": obj.numerator, "denominator": obj.denominator}
+        return super().default(obj)
+
+class CustomDecoder(json.JSONDecoder):
+    def __init__(self, *args, **kwargs):
+        super().__init__(object_hook=self.object_hook, *args, **kwargs)
+
+    def object_hook(self, obj):
+        if "__type__" in obj and obj["__type__"] == "Fraction":
+            return Fraction(obj["numerator"], obj["denominator"])
+        return obj
 
 class CandidateSet(set):
     """

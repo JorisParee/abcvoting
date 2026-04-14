@@ -27,10 +27,15 @@ class WeightedCandidateSet():
         Must be a positive Fraction.
     """
 
-    def __init__(self, candidateSet, weight):
+    default_max_denominator_digits = 6
 
-        if weight <= 0:
-            raise ValueError(f"Weight must be a positive Fraction. Received weight={weight}.")
+    def __init__(self, candidateSet: misc.CandidateSet, weight: Fraction, max_denominator_digits: int | None=default_max_denominator_digits):
+
+        if weight < 0:
+            raise ValueError(f"Weight must be a non-negative Fraction. Received weight={weight}.")
+
+        self.max_denominator_digits: int | None = max_denominator_digits
+        weight = misc.rounded_fraction(weight, denominator_digits=max_denominator_digits)
 
         self.weight: Fraction = weight
 
@@ -40,10 +45,10 @@ class WeightedCandidateSet():
             self.candidateSet: misc.CandidateSet = misc.CandidateSet(candidateSet)
 
     def __str__(self):
-        return f"(w {self.weight}: {self.candidateSet.str_with_names()})"
+        return f"(w {misc.safe_str(self.weight)}: {self.candidateSet.str_with_names()})"
     
     def str_with_names(self, cand_names=None):
-        return f"(w {self.weight}: {self.candidateSet.str_with_names(cand_names=cand_names)})"
+        return f"(w {misc.safe_str(self.weight)}: {self.candidateSet.str_with_names(cand_names=cand_names)})"
     
 
 
@@ -54,7 +59,7 @@ RANDOMIZATOIN_ALGORITHM_NAMES = {
     "apportion-largest-remainder": "Apportionment using Largest Remainder method"
 }
 
-def sorted_weighted_committees(weighted_committees, sort_by='committee'):
+def sorted_weighted_committees(weighted_committees: list[WeightedCandidateSet], sort_by='committee') -> list[WeightedCandidateSet]:
     """Sorts a list of WeightedCandidateSet objects.
 
     Parameters
@@ -80,29 +85,39 @@ def sorted_weighted_committees(weighted_committees, sort_by='committee'):
     else:  # sort_by == 'weight'
         return sorted(weighted_committees, key=lambda x: x.weight, reverse= True)
 
-def combined_weighted_committees(weighted_committees):
+_sentinel = object()
+def combined_weighted_committees(weighted_committees: list[WeightedCandidateSet], max_denominator_digits: int | None | object = _sentinel) -> list[WeightedCandidateSet]:
     """Combines weights of identical CandidateSets in a list of WeightedCandidateSet objects.
 
     Parameters
     ----------
     weighted_committees : list of WeightedCandidateSet
         A list of WeightedCandidateSet objects.
+    max_denominator_digits : int or None, optional
+        If int, the weights of the combined committees will be rounded to a fraction with at most max_denominator_digits digits in the denominator. 
+        If None, no rounding will be applied. 
+        if nothing is provided, the weighted_committees' max_denominator_digits will be used, i.e. the maximum max_denominator_digits of any weighted committee
 
     Returns
     -------
     list of WeightedCandidateSet
         A list of WeightedCandidateSet objects with combined weights for identical CandidateSets.
     """
+    if isinstance(max_denominator_digits, object):
+        if any(wc.max_denominator_digits is None for wc in weighted_committees):
+            max_denominator_digits = None
+        else:
+            max_denominator_digits = max([wc.max_denominator_digits for wc in weighted_committees if wc.max_denominator_digits is not None], default=WeightedCandidateSet.default_max_denominator_digits)
 
-    combined_dict = {}
+    combined_dict: dict[frozenset[misc.CandidateSet], Fraction] = {}
     for wc in weighted_committees:
         candset = frozenset(wc.candidateSet)
         if candset in combined_dict:
-            combined_dict[candset] += wc.weight
+            combined_dict[candset] = misc.rounded_fraction(combined_dict[candset] + wc.weight, denominator_digits=max_denominator_digits)
         else:
             combined_dict[candset] = wc.weight
 
-    return [WeightedCandidateSet(set(cand_set), weight) for cand_set, weight in combined_dict.items()]
+    return [WeightedCandidateSet(misc.CandidateSet(set(cand_set)), weight) for cand_set, weight in combined_dict.items()]
     
 
 
@@ -126,7 +141,7 @@ def str_sets_of_weighted_committees(weighted_committees, cand_names=None):
     str_sets = [weighted_committee.str_with_names(cand_names=cand_names) for weighted_committee in weighted_committees]
     return " " + "\n ".join(str_sets) + "\n"
 
-def unweighted_candidate_set(weighted_candidate_set):
+def unweighted_candidate_set(weighted_candidate_set: WeightedCandidateSet) -> misc.CandidateSet:
     """
     Converts a WeightedCandidateSet to a CandidateSet by dropping the weight.
 
@@ -144,7 +159,7 @@ def unweighted_candidate_set(weighted_candidate_set):
         raise ValueError("weighted_candidate_set must be of type WeightedCandidateSet.")
     return weighted_candidate_set.candidateSet
 
-def unweighted_sets_of_candidate_set(weighted_candidate_sets):
+def unweighted_sets_of_candidate_set(weighted_candidate_sets: list[WeightedCandidateSet]) -> list[misc.CandidateSet]:
     """
     Converts a list of WeightedCandidateSets to a list of CandidateSets by dropping the weights.
 

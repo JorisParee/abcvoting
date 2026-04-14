@@ -4793,6 +4793,8 @@ class OddsFunctions(Enum):
     exponential = "exponential"
     reverse_exponential = "reverse-exponential"
 
+_sentinal = object()
+
 def softmax_branching_algorithm(
         profile: Profile,
         committeesize: int,
@@ -4819,12 +4821,17 @@ def softmax_branching_algorithm(
         #Function that can be used to define how the values for candidates get transformed to their probability
         odds_function: Callable[[Fraction, Fraction, int], Fraction] | OddsFunctions = lambda x, _, __: x,
 
+        denominator_digits: int | None | object = _sentinal
 
 ) -> list[WeightedCandidateSet]:
     if total_sample_size is not None and sample_function is None:
         raise ValueError("If sample_size is not None, sample_function must be provided.")
 
     exhoustive_branching = (total_sample_size == None)
+
+    if isinstance(denominator_digits, object):
+        denominator_digits = WeightedCandidateSet.default_max_denominator_digits
+
 
     def proportional_distribution(values: list[Fraction]) -> list[Fraction]:
         if len(values) == 0:
@@ -4870,7 +4877,7 @@ def softmax_branching_algorithm(
                 [0 if v.numerator == 0 else Fraction(v.denominator, v.numerator) for v in values], 
                 level, iteration)
     else:
-        raise ValueError("transform_probabilities is neither a function, nor a string.")
+        raise ValueError("transform_probabilities is neither a function, nor a valid enum.")
 
 
     # Replace the list-based queue with a deque + dicts for O(1) lookups and accumulation.
@@ -4924,38 +4931,33 @@ def softmax_branching_algorithm(
     pending_samples[init_key] = (1, Fraction(1)) if total_sample_size is None else (total_sample_size, Fraction(1))
     pending_states[init_key] = (init_committee, 0, start_situation)
 
-    # def _continue_with_next(committee: CandidateSet, situation: T | None, iteration: int, sample: int | Fraction, precise: Fraction):
-    #     if situation is None:
-    #         winning_committees.append(WeightedCandidateSet(committee, weight=sample))
-    #         return
-
-    #     key = (frozenset(committee), iteration, _make_hashable(situation))
-    #     if key in pending_samples:
-    #         new_weigth = (pending_samples[key][0] + sample, pending_samples[key][1] + precise)
-    #         pending_samples[key] = new_weigth
-    #         output.details(f'Combined situations for committee {committee}, added weight {sample} to total weight {new_weigth}')
-    #     else:
-    #         pending_samples[key] = (sample, precise)
-    #         pending.append(key)
-    #         pending_states[key] = (committee, iteration, situation)
-    #         output.details(f'Added new situation for committee {committee}, new weight {sample}')
-
-
     def _add_situation(situation: T, 
                             committee: CandidateSet, 
                             iteration: int,                            
                             sample: int | Fraction,
                             precise: Fraction):
         key = (frozenset(committee), iteration, _make_hashable(situation))
+        if isinstance(sample, Fraction):
+            sample = misc.rounded_fraction(sample, denominator_digits=denominator_digits)
+        precise = misc.rounded_fraction(precise, denominator_digits=denominator_digits)
+        
         if key in pending_samples:
-            new_weigth = (pending_samples[key][0] + sample, pending_samples[key][1] + precise)
-            pending_samples[key] = new_weigth
-            output.details(f'Combined situations for committee {committee}, added weight {sample} to total weight {new_weigth}')
+            if isinstance(sample, Fraction):
+                new_sample = misc.rounded_fraction(pending_samples[key][0] + sample, denominator_digits)
+            else:
+                new_sample = pending_samples[key][0] + sample
+            new_weight = (new_sample, misc.rounded_fraction(pending_samples[key][1] + precise, denominator_digits=denominator_digits))
+            pending_samples[key] = new_weight
+            output.details(
+                f'Combined situations for committee {committee}, added weight {sample} to total weight ({misc.safe_str(new_weight[0])}, {misc.safe_str(new_weight[1])})'
+            )
         else:
             pending_samples[key] = (sample, precise)
             pending.append(key)
             pending_states[key] = (committee, iteration, situation)
-            output.details(f'Added new situation for committee {committee}, set weight {sample}')
+            output.details(
+                f'Added new situation for committee {committee}, set weight {sample}, {misc.safe_str(precise)}'
+            )
 
 
     def _continue_with(situation: T, 
@@ -4972,7 +4974,7 @@ def softmax_branching_algorithm(
             committee = CandidateSet(committee.union({newCandidate}))
 
         if len(committee) >= committeesize:
-            winning_committees.append(WeightedCandidateSet(committee, weight=sample))
+            winning_committees.append(WeightedCandidateSet(committee, weight=Fraction(sample)))
             output.details(f"committy fully filled, returned {winning_committees[-1]}")
             return
 
@@ -4992,7 +4994,7 @@ def softmax_branching_algorithm(
             update_signal = UpdateSignal.RETURN_COMMITTEE
 
         if update_signal == UpdateSignal.RETURN_COMMITTEE:
-            winning_committees.append(WeightedCandidateSet(committee, weight=sample))
+            winning_committees.append(WeightedCandidateSet(committee, weight=Fraction(sample)))
             output.details(f"signaled to return, returned {winning_committees[-1]}")
             return
 
@@ -5360,7 +5362,7 @@ def _softmax_seq_phragmen(
             softmax_branching_algorithm,
             candidate_values_calculator = _calculate_inducedLoads,
             update_situation = _update_loads,
-            odds_function= OddsFunctions.exponential
+            odds_function= OddsFunctions.reverse_property
         )
 
     if algorithm == "standard":

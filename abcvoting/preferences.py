@@ -11,6 +11,7 @@ Preference profiles and voters.
 """
 
 from collections import OrderedDict
+from fractions import Fraction
 from abcvoting import misc
 
 
@@ -344,7 +345,7 @@ class Voter:
             numbers `>= num_cand`.
     """
 
-    def __init__(self, approved, weight=1, num_cand=None):
+    def __init__(self, approved, weight: int | Fraction=1, num_cand=None):
         self.approved = misc.CandidateSet(approved, num_cand=num_cand)
         self.weight = weight
 
