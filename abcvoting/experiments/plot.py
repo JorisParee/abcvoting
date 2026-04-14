@@ -1,3 +1,5 @@
+import math
+
 from abcvoting.preferences import Profile
 from abcvoting.randomized import WeightedCandidateSet
 import matplotlib.pyplot as plt
@@ -37,7 +39,7 @@ def visualize_approval_profile(profile: Profile,
 
     # Compute how many columns each voter takes based on their weight.
     # Use rounding to nearest int and ensure at least 1 column per voter.
-    col_counts: list[int] = [v.weight for v in profile]
+    col_counts: list[int] = [math.ceil(v.weight) for v in profile]
     total_cols = sum(col_counts)
 
     # Fill matrix: expand voters into repeated columns according to weight

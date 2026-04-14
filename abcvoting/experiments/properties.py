@@ -21,7 +21,7 @@ def profileCandidateApprovalFractions(profile: Profile
                                       ) -> list[tuple[Candidate, Fraction]]:
     output: list[tuple[Candidate, Fraction]] = []
     for candidate in profile.candidates:
-        total_weight: int = 0
+        total_weight: int | Fraction = 0
         for voter in enumerate(profile):
             if candidate in voter[1].approved:
                 total_weight += voter[1].weight
