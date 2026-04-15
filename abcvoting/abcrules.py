@@ -5290,6 +5290,7 @@ def _softmax_seq_phragmen(
         sample_size,
         level_option: LevelOption = LevelOption.LNtillKNandK,
         load_distribution_option: LoadDistributionOption = LoadDistributionOption.cumulative_distribution,
+        priceability_limitation: bool = False
 )-> list[WeightedCandidateSet] | CandidateSet:
 
     n = sum(voter.weight for voter in profile)
@@ -5400,6 +5401,12 @@ def _softmax_seq_phragmen(
             s = _get_induced_load(load_division_function(loadSituation, level, next_cand), next_cand)
             if s is not None and s <= level:
                 candidates_s.append((next_cand, s))
+
+        if priceability_limitation:
+            candidates_s.sort(key=lambda x: x[1])
+            limit = candidates_s[committeesize - iteration - 1][1] if len(candidates_s) > committeesize - iteration else None
+            if limit is not None:
+                candidates_s = [(c, s) for (c, s) in candidates_s if s <= limit]
 
         return candidates_s
 
