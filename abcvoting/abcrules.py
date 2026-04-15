@@ -5070,7 +5070,7 @@ def compute_softmax_equal_shares(
         randomziation_seed = None,
         exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
-        ):
+        ) -> CandidateSet | list[WeightedCandidateSet]:
     """
     Computes the Softmax Method of Equal Shares.
 
@@ -5115,7 +5115,7 @@ def _softmax_equal_shares_algorithm(
         randomization_method,
         randomziation_seed,
         sample_size,
-):
+) ->  CandidateSet | list[WeightedCandidateSet]:
     start_budgets: BudgetSituation = {vi: Fraction(1) for vi, voter in enumerate(profile)}
     start_committee = CandidateSet()
     n = profile.total_weight()
@@ -5232,7 +5232,7 @@ def compute_softmax_seq_phragmen(
         randomziation_seed = None,
         exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
-        ) -> list[CandidateSet] | CandidateSet:
+        ) -> list[WeightedCandidateSet] | CandidateSet:
     """
     Computes the Softmax Sequental Phragmen.
 
@@ -5269,6 +5269,17 @@ def compute_softmax_seq_phragmen(
 
 type LoadSituation = dict[int, Fraction]
 
+class LevelOption(Enum):
+    onlyKN = "1"
+    KNandK = "2"
+    LNtillKN = "3"
+    LNtillKNandK = "4"
+
+class LoadDistributionOption(Enum):
+    cumulative_distribution = "cumulative"
+    individual_distribution_load = "individual_till_load"
+    individual_distribution_level = "individual_till_level"
+
 def _softmax_seq_phragmen(
         profile: Profile,
         committeesize,
@@ -5277,43 +5288,100 @@ def _softmax_seq_phragmen(
         randomization_method,
         randomziation_seed,
         sample_size,
-)-> list[CandidateSet] | CandidateSet:
+        level_option: LevelOption = LevelOption.LNtillKNandK,
+        load_distribution_option: LoadDistributionOption = LoadDistributionOption.cumulative_distribution,
+)-> list[WeightedCandidateSet] | CandidateSet:
 
     n = sum(voter.weight for voter in profile)
     candidate_approvers = _build_candidate_approvers(profile)
+
+    start_loads: LoadSituation = {vi: Fraction(0) for vi, voter in enumerate(profile)}
+
 
     load_levels_minimal = [Fraction(committeesize, n)]
     load_levels_small = [Fraction(committeesize, n), committeesize * n + 1 ]
     load_levels_medium = [Fraction(level, n) for level in range(1, committeesize + 1)]
     load_levels_all = [Fraction(level, n) for level in range(1, committeesize * n + 1)]
 
+    if level_option == LevelOption.onlyKN:
+        levels = load_levels_minimal
+    elif level_option == LevelOption.KNandK:
+        levels = load_levels_small
+    elif level_option == LevelOption.LNtillKN:
+        levels = load_levels_medium
+    elif level_option == LevelOption.LNtillKNandK:
+        levels = load_levels_all
 
-    start_loads: LoadSituation = {vi: Fraction(0) for vi, voter in enumerate(profile)}
+    def _get_global_load(load_situation: LoadSituation) -> Fraction:
+        return max(load for vi, load in load_situation.items())
+
+    def _get_induced_load(
+            load_division: LoadSituation | None,
+            candidate: Candidate,
+    ) -> Fraction | None:
+        if load_division is None:
+            return None
+        return max(load for vi, load in load_division.items() if vi in candidate_approvers[candidate])
 
 
-    def _get_min_load_phragmen(
-            loadSituation: LoadSituation, 
-            level: Fraction,
-            cand: Candidate
-            ) -> Fraction | None:
-        loads: dict[int, Fraction] = loadSituation
+    def load_distribution_function_1_global(load_situation: LoadSituation, level: Fraction| None, candidate: Candidate) -> LoadSituation | None:
         
-        contributers: set[int] = set(candidate_approvers[cand])
+        contributers: set[int] = set(candidate_approvers[candidate])
 
         if len(contributers) == 0:
+            #No supporters for this candidate
             return None
-        _s = (1 + sum(loads[v] * profile[v].weight for v in contributers))/ sum(profile[v].weight for v in contributers)
-        if (_s > level):
+
+        #Calculates the average load if everything gets equally devided over the voters
+        _s = (1 + sum(load_situation[v] * profile[v].weight for v in contributers))/ sum(profile[v].weight for v in contributers)
+        if level is not None and _s > level:
+            #Will exceed level limit, so candidate is not affordable
             return None
 
         while len(contributers) > 0:
-            _s = Fraction(numerator=1 + sum(loads[v] * profile[v].weight for v in contributers), 
+            _s = Fraction(numerator=1 + sum(load_situation[v] * profile[v].weight for v in contributers), 
                           denominator=sum(profile[v].weight for v in contributers))
-            not_contributing = {v for v in contributers if loads[v] > _s}
-            if len(not_contributing) == 0:
-                return _s
-            contributers -= not_contributing
+            new_not_contributing = {v for v in contributers if load_situation[v] > _s}
+            if len(new_not_contributing) == 0:
+                return {vi: _s if vi in contributers else load_situation[vi] for vi, v in enumerate(profile)}
+            contributers -= new_not_contributing
         return None  # not sufficient budget available
+
+    def load_distribution_function_23_individual(load_situation: LoadSituation, limit: Fraction, level: Fraction | None, candidate: Candidate) -> LoadSituation | None:
+        contributers: set[int] = set(candidate_approvers[candidate])
+
+        if len(contributers) == 0:
+            #No supporters for this candidate
+            return None
+
+        if sum((limit - load_situation[v]) * profile[v].weight for v in contributers) < 1:
+            #Candidate cannot be afforded within the limit, so return best global division
+            return load_distribution_function_1_global(load_situation, level, candidate)
+        
+        rich: set[int] = set(v for v in contributers if load_situation[v] < limit)
+        poor: set[int] = set()
+
+        while len(rich) > 0:
+            poor_budget: Fraction | Literal[0] = sum(Fraction( (limit - load_situation[v]) * profile[v].weight) for v in poor)
+            _q: Fraction = Fraction(1 - poor_budget, sum(profile[v].weight for v in rich))
+            new_poor = {v for v in rich if (limit - load_situation[v]) + _q > limit}
+
+            if len(new_poor) == 0:
+                return {vi: min(load_situation[vi] + _q, limit) if vi in contributers else load_situation[vi] for vi, v in enumerate(profile)}
+            rich -= new_poor
+            poor.update(new_poor)
+        
+        #cannot stay under limit, so return best global division
+        return load_distribution_function_1_global(load_situation, level, candidate)
+        
+    if load_distribution_option == LoadDistributionOption.cumulative_distribution:
+        load_division_function = lambda load_situation, level, candidate: load_distribution_function_1_global(load_situation, level, candidate)
+    elif load_distribution_option == LoadDistributionOption.individual_distribution_load:
+        load_division_function = lambda load_situation, level, candidate: load_distribution_function_23_individual(load_situation, limit=_get_global_load(load_situation), level=level, candidate=candidate)
+    elif load_distribution_option == LoadDistributionOption.individual_distribution_level:
+        load_division_function = lambda load_situation, level, candidate: load_distribution_function_23_individual(load_situation, limit=level, level=level, candidate=candidate)
+
+
 
     def _calculate_inducedLoads(
             loadSituation: LoadSituation,
@@ -5323,16 +5391,14 @@ def _softmax_seq_phragmen(
             ) -> list[tuple[Candidate, Fraction]]:
         loads: dict[int, Fraction] = loadSituation
 
+
         #calculate the probabilities for each candidate based on their min q and the slack level level
         available_candidates = [cand for cand in candidates]
         candidates_s: list[tuple[Candidate, Fraction]] = []
+
         for next_cand in available_candidates:
-            #calculate the min q for this candidate same as normal equal shares
-            s = _get_min_load_phragmen(loads, level, next_cand)
-            if s is None:
-                continue
-            
-            if s <= level:
+            s = _get_induced_load(load_division_function(loadSituation, level, next_cand), next_cand)
+            if s is not None and s <= level:
                 candidates_s.append((next_cand, s))
 
         return candidates_s
@@ -5343,19 +5409,14 @@ def _softmax_seq_phragmen(
             iteration: int,
             chosen_cand: Candidate
             ) -> tuple[LoadSituation, UpdateSignal]:
-        loads: dict[int, Fraction] = loadSituation
+        level = levels[iteration]
 
-        _s = _get_min_load_phragmen(loadSituation=loadSituation, level=levels[iteration], cand=chosen_cand)
-        if _s is None:
+        _s_division = load_division_function(loadSituation, level, chosen_cand)
+        if _s_division is None:
             raise RuntimeError("Chosen candidate is not affordable, cannot calculate new budgets.")
 
-        new_loads: dict[int, Fraction] = {}
-        for vi, voter in enumerate(profile):
-            if vi in candidate_approvers[chosen_cand]:
-                new_loads[vi] = loads[vi] + max(loads[vi], _s)
-            else:
-                new_loads[vi] = loads[vi]
-        return(new_loads, UpdateSignal.SUCCESS)
+        return (_s_division, UpdateSignal.SUCCESS)
+
     
     def _template_seq_phragmen():
         return functools.partial(
@@ -5369,7 +5430,7 @@ def _softmax_seq_phragmen(
         winning_committees = _template_seq_phragmen()(
             start_situation = start_loads,
             profile=profile,
-            levels=load_levels_all,
+            levels=levels,
             committeesize=committeesize,
             sample_function= get_randomization_algorithm(
                 randomization_algorithm_id = randomization_method,
@@ -5397,7 +5458,7 @@ def compute_softmax_gjcr(
         randomziation_seed = None,
         exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
-        ) -> list[CandidateSet] | CandidateSet:
+        ) -> list[WeightedCandidateSet] | CandidateSet:
     """
     Computes the Softmax Greedy Justified Candidate Rule.
 
@@ -5442,7 +5503,7 @@ def _softmax_gjcr(
         randomization_method,
         randomziation_seed,
         sample_size,
-)-> list[CandidateSet] | CandidateSet:
+)-> list[WeightedCandidateSet] | CandidateSet:
     
     n = sum(voter.weight for voter in profile)
     candidate_approvers = _build_candidate_approvers(profile)
