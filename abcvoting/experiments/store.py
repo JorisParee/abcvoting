@@ -31,6 +31,7 @@ from abcvoting import misc
 # ============================================================================
 
 DEFAULT_FILENAME = "experiment_results.json"
+DEFAULT_FOLDER= "experiments/experiment_data/"
 INPUT_SEEDINGS_KEY = "seedings"  # JSON key for seeded inputs
 ALGORITHM_RESULTS_KEY = "runs"  # JSON key for algorithm results
 
@@ -81,15 +82,19 @@ AlgorithmResultsDict = dict[str, "AlgorithmResultRecord"]
 InputSeedingsDict = dict[str, "InputSeedingRecord"]
 StoredExperimentData = dict[str, "ProfileConfigRecord"]
 
-
-class AlgorithmResultRecord(TypedDict):
-    """Serialized representation of an algorithm result for JSON storage."""
+class AlgorithmResultMetadataRecord(TypedDict):
+    """Serialized metadata about an algorithm result for JSON storage."""
 
     algorithm_seed: int
     algorithm_name: str
     committee_size: int
     exhaustive: bool
     saved_at: str
+
+class AlgorithmResultRecord(TypedDict):
+    """Serialized representation of an algorithm result for JSON storage."""
+
+    metadata: AlgorithmResultMetadataRecord
     lottery: list[WeightedCandidateSetRecord]
     properties: NotRequired[ResultPropertiesRecord]
 
@@ -145,22 +150,27 @@ class ResultProperties:
     """
 
     saved_at: datetime
-    ordered_fractional_committee: Optional[float] = None
-    EJR_plus_fraction: Optional[float] = None
-    priceable_fraction: Optional[float] = None
+    ordered_fractional_committee: Optional[list[tuple[Candidate, Fraction]]] = None
+    EJR_plus_fraction: Optional[Fraction] = None
+    priceable_fraction: Optional[Fraction] = None
     shannon_entropy: Optional[float] = None
     extra: dict = field(default_factory=dict)  # For extensibility
 
-
 @dataclass
-class AlgorithmResult:
-    """Result from running an algorithm on a seeded input for runtime use."""
+class AlgorithmResultMetadata:
+    """Metadata about an algorithm result for runtime use."""
 
     algorithm_seed: int
     algorithm_name: str
     committee_size: int
     exhaustive: bool
     saved_at: datetime
+
+@dataclass
+class AlgorithmResult:
+    """Result from running an algorithm on a seeded input for runtime use."""
+
+    metadata: AlgorithmResultMetadata
     lottery: list[WeightedCandidateSet]
     properties: Optional[ResultProperties] = None
 
@@ -226,15 +236,16 @@ def deserialize_weighted_candidate_sets_list(
 
 def init_file(filename: str) -> None:
     """Initialize a file with an empty dict if it doesn't exist."""
-    if not os.path.exists(filename):
-        with open(filename, "w") as f:
+    if not os.path.exists(DEFAULT_FOLDER+filename):
+        os.makedirs(DEFAULT_FOLDER, exist_ok=True)
+        with open(DEFAULT_FOLDER+filename, "w") as f:
             json.dump({}, f)
 
 
 def load_file(filename: str) -> StoredExperimentData:
     """Load and parse JSON file."""
     init_file(filename)
-    with open(filename, "r") as f:
+    with open(DEFAULT_FOLDER+filename, "r") as f:
         data = json.load(f, cls=misc.CustomDecoder)
     return cast(StoredExperimentData, data)
 
@@ -242,7 +253,7 @@ def load_file(filename: str) -> StoredExperimentData:
 def save_to_file(filename: str, data: StoredExperimentData) -> None:
     """Save data to JSON file."""
     init_file(filename)
-    with open(filename, "w") as f:
+    with open(DEFAULT_FOLDER+filename, "w") as f:
         json.dump(data, f, indent=4, cls=misc.CustomEndoder)
 
 
@@ -409,6 +420,10 @@ def run_algorithm_and_save(
     """
     if seed is None:
         seed = random.randint(0, 1000000)
+    
+    if exhaustive:
+        seed = 0  # Use fixed seed for exhaustive runs to avoid confusion
+
 
     profile: Profile = load_profile(
         profile_config_id=input_config_id,
@@ -473,6 +488,10 @@ def run_algorithm_for_all_seeds_and_save(
     if seed is None:
         seed = random.randint(0, 1000000)
 
+    if exhaustive:
+        seed = 0  # Use fixed seed for exhaustive runs to avoid confusion
+
+
     if input_seeding_id_array is None:
         input_seeding_id_array = list(input_seedings.keys())
 
@@ -533,17 +552,22 @@ def save_result(
     Returns:
         algorithm_result_id or None if save failed
     """
+
     algorithm_result_id = (
         f"result_alg{algorithm_name}_comm{comm_size}"
         f"_seed{algorithm_seed}_exhaustive{exhaustive}"
     )
 
-    result_record: AlgorithmResultRecord = {
+    metadata: AlgorithmResultMetadataRecord = {
         "algorithm_seed": algorithm_seed,
         "algorithm_name": algorithm_name,
         "committee_size": comm_size,
         "exhaustive": exhaustive,
         "saved_at": datetime.now().isoformat(),
+    }
+
+    result_record: AlgorithmResultRecord = {
+        "metadata": metadata,
         "lottery": serialize_weighted_candidate_sets_list(result),
     }
 
@@ -600,7 +624,7 @@ def gen_result_properties_and_save(
         input_seeding_id=input_seeding_id,
         filename=filename,
     )
-    result = load_result(
+    result = load_result_lottery(
         profile_config_id=profile_config_id,
         input_seeding_id=input_seeding_id,
         algorithm_result_id=algorithm_result_id,
@@ -730,8 +754,51 @@ def load_profile_metadata(
         num_voters=metadata["profile_num_voters"],
     )
 
-
 def load_result(
+    profile_config_id: str,
+    input_seeding_id: str,
+    algorithm_result_id: str,
+    filename: str = DEFAULT_FILENAME,
+) -> AlgorithmResult:
+    """
+    Load a result (metadata and lottery) from the file.
+    
+    Args:
+        profile_config_id: Profile configuration ID
+        input_seeding_id: Seeding ID for the input
+        algorithm_result_id: Algorithm result ID
+        filename: File to load from
+        
+    Returns:
+        AlgorithmResult object containing metadata and lottery
+    """
+    data = load_file(filename)
+    try:
+        profile_config = _get_profile_config(data, profile_config_id)
+        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
+        algorithm_results = _get_algorithm_results(input_seeding)
+        algorithm_result = _get_algorithm_result(algorithm_results, algorithm_result_id)
+    except KeyError as exc:
+        raise ValueError(
+            f"Failed to load result '{profile_config_id}/{input_seeding_id}/"
+            f"{algorithm_result_id}' from '{filename}': {exc}"
+        )
+    
+    metadata_record = algorithm_result["metadata"]
+    return AlgorithmResult(
+        metadata=AlgorithmResultMetadata(
+            algorithm_seed=metadata_record["algorithm_seed"],
+            algorithm_name=metadata_record["algorithm_name"],
+            committee_size=metadata_record["committee_size"],
+            exhaustive=metadata_record["exhaustive"],
+            saved_at=datetime.fromisoformat(metadata_record["saved_at"]),
+        ),
+        lottery=deserialize_weighted_candidate_sets_list(algorithm_result["lottery"]),
+        properties=None,
+    )
+
+
+def load_result_lottery(
     profile_config_id: str,
     input_seeding_id: str,
     algorithm_result_id: str,
@@ -749,21 +816,14 @@ def load_result(
     Returns:
         List of WeightedCandidateSet objects
     """
-    data = load_file(filename)
-    try:
-        profile_config = _get_profile_config(data, profile_config_id)
-        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
-        algorithm_results = _get_algorithm_results(input_seeding)
-        algorithm_result = _get_algorithm_result(algorithm_results, algorithm_result_id)
-        algorithm_lottery = _get_algorithm_result_lottery(algorithm_result)
-    except KeyError as exc:
-        raise ValueError(
-            f"Failed to load result '{profile_config_id}/{input_seeding_id}/"
-            f"{algorithm_result_id}' from '{filename}': {exc}"
-        )
+    
+    return load_result(
+        profile_config_id=profile_config_id,
+        input_seeding_id=input_seeding_id,
+        algorithm_result_id=algorithm_result_id,
+        filename=filename
+    ).lottery
 
-
-    return deserialize_weighted_candidate_sets_list(algorithm_lottery)
 
 
 def load_result_with_properties(
@@ -771,7 +831,7 @@ def load_result_with_properties(
     input_seeding_id: str,
     algorithm_result_id: str,
     filename: str = DEFAULT_FILENAME,
-) -> tuple[list[WeightedCandidateSet], Optional[ResultPropertiesRecord]]:
+) -> tuple[AlgorithmResult, Optional[ResultProperties]]:
     """
     Load a result along with its properties from the file.
     
@@ -782,24 +842,49 @@ def load_result_with_properties(
         filename: File to load from
         
     Returns:
-        Tuple of (result lottery, properties dict or None)
+        Tuple of (AlgorithmResult, properties dict or None)
     """
+
     data = load_file(filename)
     try:
         profile_config = _get_profile_config(data, profile_config_id)
         input_seeding = _get_input_seeding(profile_config, input_seeding_id)
         algorithm_results = _get_algorithm_results(input_seeding)
-        algorithm_result = algorithm_results[algorithm_result_id]
-        algorithm_lottery = _get_algorithm_result_lottery(algorithm_result)
+        algorithm_result = _get_algorithm_result(algorithm_results, algorithm_result_id)
     except KeyError as exc:
         raise ValueError(
             f"Failed to load result '{profile_config_id}/{input_seeding_id}/"
             f"{algorithm_result_id}' from '{filename}': {exc}"
         )
+    
+    properties_record = algorithm_result.get("properties", None)
 
-    result = deserialize_weighted_candidate_sets_list(algorithm_lottery)
-    properties = algorithm_result.get("properties", None)
-    return result, properties
+    saved_at_str = "0000-00-00T00:00:00" if properties_record is None else properties_record.get("saved_at")
+    properties = ResultProperties(
+        saved_at= datetime.fromisoformat(saved_at_str if saved_at_str is not None else "0000-00-00T00:00:00"),
+        ordered_fractional_committee=properties_record.get("ordered_fractional_committee"),
+        EJR_plus_fraction=properties_record.get("EJR_plus_fraction"),
+        priceable_fraction=properties_record.get("priceable_fraction"),
+        shannon_entropy=properties_record.get("shannon_entropy"),
+        extra={k: v for k, v in properties_record.items() if k not in {
+            "saved_at", "ordered_fractional_committee", "EJR_plus_fraction",
+            "priceable_fraction", "shannon_entropy"
+        }}
+    ) if properties_record is not None else None
+
+
+    metadata_record = algorithm_result["metadata"]
+    return AlgorithmResult(
+        metadata=AlgorithmResultMetadata(
+            algorithm_seed=metadata_record["algorithm_seed"],
+            algorithm_name=metadata_record["algorithm_name"],
+            committee_size=metadata_record["committee_size"],
+            exhaustive=metadata_record["exhaustive"],
+            saved_at=datetime.fromisoformat(metadata_record["saved_at"]),
+        ),
+        lottery=deserialize_weighted_candidate_sets_list(algorithm_result["lottery"]),
+        properties=properties,
+    ), properties
 
 
 def get_profile_config_list(filename: str = DEFAULT_FILENAME) -> list[str]:
@@ -844,9 +929,11 @@ def get_algorithm_result_ids_list(
     profile_config_id: str,
     input_seeding_id: str,
     filename: str = DEFAULT_FILENAME,
-) -> list[str]:
+) -> list[tuple[str, AlgorithmResultMetadata]]:
     """
-    Get a list of all algorithm result IDs for a given seeding.
+    Get a list of all algorithm result IDs with their metadata for a given seeding.
+    
+    This allows filtering and sorting on metadata properties like committee_size and algorithm_name.
     
     Args:
         profile_config_id: Profile configuration ID
@@ -854,7 +941,7 @@ def get_algorithm_result_ids_list(
         filename: File to load from
         
     Returns:
-        List of algorithm result IDs
+        List of tuples (algorithm_result_id, AlgorithmResultMetadata)
     """
     data = load_file(filename)
     try:
@@ -865,5 +952,18 @@ def get_algorithm_result_ids_list(
             f"Failed to load input seeding '{profile_config_id}/{input_seeding_id}' "
             f"from '{filename}': {exc}"
         )
-    return list(_get_algorithm_results(input_seeding).keys())
+    
+    algorithm_results = _get_algorithm_results(input_seeding)
+    result_list = []
+    for result_id, result_record in algorithm_results.items():
+        metadata_record = result_record["metadata"]
+        metadata = AlgorithmResultMetadata(
+            algorithm_seed=metadata_record["algorithm_seed"],
+            algorithm_name=metadata_record["algorithm_name"],
+            committee_size=metadata_record["committee_size"],
+            exhaustive=metadata_record["exhaustive"],
+            saved_at=datetime.fromisoformat(metadata_record["saved_at"]),
+        )
+        result_list.append((result_id, metadata))
+    return result_list
 

@@ -86,3 +86,5 @@ venv*
 scratchpad
 *_py.new
 benchmark
+
+experiments/experiment_data/*
