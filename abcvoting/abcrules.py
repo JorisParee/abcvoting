@@ -133,7 +133,7 @@ class Rule:
 
     def __init__(
         self,
-        rule_id,
+        rule_id: str,
     ):
         self.rule_id = rule_id
         self.exhaustive_possible = True
@@ -374,7 +374,7 @@ class Rule:
                 self.compute_fct = functools.partial(compute_revseq_thiele_method, scorefct_id)
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_SEQUENTIAL_RULES
-        elif rule_id in RANDOMIZED_RULE_IDS:
+        elif rule_id.startswith("randomized-softmax"):
             self.is_randomized = True
             if rule_id == "randomized-softmax-equal-shares":
                 self.shortname = "softmax-MES"
@@ -383,13 +383,35 @@ class Rule:
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exhaustive_possible = True
-            elif rule_id == "randomized-softmax-sequential-phragmen":
+            elif rule_id.startswith("randomized-softmax-sequential-phragmen"):
                 self.shortname = "softmax-seq-phragmen"
                 self.longname = "Softmax Sequential Phragmén"
-                self.compute_fct = compute_softmax_seq_phragmen
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exhaustive_possible = True
+                options = rule_id[len("randomized-softmax-sequential-phragmen"):]
+                _compute_fct = compute_softmax_seq_phragmen
+                if "free-small-committee" in options:
+                    _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.onlyKN )
+                elif "free-full-committee" in options:
+                    _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.KNandK )
+                elif "leveled-small-committee" in options:
+                    _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.LNtillKN )
+                elif "leveled-full-committee" in options:
+                    _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.LNtillKNandK )
+                
+                if "phragmen-like-load" in options:
+                    _compute_fct = functools.partial(_compute_fct, load_distribution_option = LoadDistributionOption.cumulative_distribution)
+                elif "mes-like-to-level-load" in options:
+                    _compute_fct = functools.partial(_compute_fct, load_distribution_option = LoadDistributionOption.individual_distribution_level)
+                elif "mes-like-to-global-load" in options:
+                    _compute_fct = functools.partial(_compute_fct, load_distribution_option = LoadDistributionOption.individual_distribution_load)
+                
+                if "priceablitiy-limitation" in options:
+                    _compute_fct = functools.partial(_compute_fct, priceability_limitation = True)
+                    
+                self.compute_fct = _compute_fct
+            
             elif rule_id == "randomized-softmax-gjcr":
                 self.shortname = "softmax-GJCR"
                 self.longname = "Softmax Generalized Justified Representation"
@@ -5223,6 +5245,17 @@ def _softmax_equal_shares_algorithm(
         return winning_committees[0].candidateSet
     return sorted_weighted_committees(winning_committees, sort_by= "weight")
 
+class LevelOption(Enum):
+    onlyKN = "1"
+    KNandK = "2"
+    LNtillKN = "3"
+    LNtillKNandK = "4"
+
+class LoadDistributionOption(Enum):
+    cumulative_distribution = "cumulative"
+    individual_distribution_load = "individual_till_load"
+    individual_distribution_level = "individual_till_level"
+
 def compute_softmax_seq_phragmen(
         profile,
         committeesize,
@@ -5232,6 +5265,9 @@ def compute_softmax_seq_phragmen(
         randomziation_seed = None,
         exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
+        level_option: LevelOption = LevelOption.LNtillKNandK,
+        load_distribution_option: LoadDistributionOption = LoadDistributionOption.cumulative_distribution,
+        priceability_limitation: bool = False,
         ) -> list[WeightedCandidateSet] | CandidateSet:
     """
     Computes the Softmax Sequental Phragmen.
@@ -5264,21 +5300,13 @@ def compute_softmax_seq_phragmen(
         randomization_method=randomization_method,
         randomziation_seed=randomziation_seed,
         sample_size=sample_size,
+        level_option=level_option,
+        load_distribution_option=load_distribution_option,
+        priceability_limitation=priceability_limitation,
     )
 
 
 type LoadSituation = dict[int, Fraction]
-
-class LevelOption(Enum):
-    onlyKN = "1"
-    KNandK = "2"
-    LNtillKN = "3"
-    LNtillKNandK = "4"
-
-class LoadDistributionOption(Enum):
-    cumulative_distribution = "cumulative"
-    individual_distribution_load = "individual_till_load"
-    individual_distribution_level = "individual_till_level"
 
 def _softmax_seq_phragmen(
         profile: Profile,
@@ -5288,9 +5316,9 @@ def _softmax_seq_phragmen(
         randomization_method,
         randomziation_seed,
         sample_size,
-        level_option: LevelOption = LevelOption.LNtillKNandK,
-        load_distribution_option: LoadDistributionOption = LoadDistributionOption.cumulative_distribution,
-        priceability_limitation: bool = False
+        level_option: LevelOption,
+        load_distribution_option: LoadDistributionOption,
+        priceability_limitation: bool,
 )-> list[WeightedCandidateSet] | CandidateSet:
 
     n = sum(voter.weight for voter in profile)
