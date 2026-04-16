@@ -89,7 +89,6 @@ class AlgorithmResultMetadataRecord(TypedDict):
     algorithm_name: str
     committee_size: int
     exhaustive: bool
-    saved_at: str
 
 class AlgorithmResultRecord(TypedDict):
     """Serialized representation of an algorithm result for JSON storage."""
@@ -164,7 +163,6 @@ class AlgorithmResultMetadata:
     algorithm_name: str
     committee_size: int
     exhaustive: bool
-    saved_at: datetime
 
 @dataclass
 class AlgorithmResult:
@@ -291,6 +289,49 @@ def _get_algorithm_result_lottery(
 # Profile Input Generation and Storage
 # ============================================================================
 
+def gen_input_and_save_from_config(
+    config: ProfileMetadata,
+    file_name: str = DEFAULT_FILENAME,
+):
+    return gen_input_and_save(
+        num_voters=config.num_voters,
+        num_candidates=config.num_candidates,
+        gen_algorithm=config.gen_algorithm,       
+        filename=file_name
+    )
+
+def gen_n_inputs_and_save_from_config(
+    config: ProfileMetadata,
+    number_of_runs,
+    file_name: str = DEFAULT_FILENAME,
+):
+    return gen_n_inputs_and_save(
+        num_voters=config.num_voters,
+        num_candidates=config.num_candidates,
+        gen_algorithm=config.gen_algorithm, 
+        number_of_runs=number_of_runs,      
+        filename=file_name
+    )
+
+
+def gen_n_inputs_and_save(
+    num_voters: int,
+    num_candidates: int,
+    gen_algorithm: str,
+    number_of_runs: int,
+    filename: str = DEFAULT_FILENAME,
+) -> list[tuple[str, str]]:
+    response = []
+    for x in range(number_of_runs):
+        response.append(gen_input_and_save(
+            num_voters=num_voters,
+            num_candidates=num_candidates,
+            gen_algorithm=gen_algorithm,
+            seed = x,
+            filename=filename
+        ))
+    return response
+
 
 def gen_input_and_save(
     num_voters: int,
@@ -393,6 +434,21 @@ def save_input(
 # Algorithm Execution and Storage
 # ============================================================================
 
+def run_algorithm_and_save_from_config(
+        input_config_id:str,
+        input_seeding_id:str,
+        config: AlgorithmResultMetadata,
+        file_name:str,
+) -> str:
+    return run_algorithm_and_save(
+        input_config_id=input_config_id,
+        alg=config.algorithm_name,
+        comm_size=config.committee_size,
+        input_seeding_id=input_seeding_id,
+        seed=config.algorithm_seed,
+        exhaustive=config.exhaustive,
+        filename=file_name,
+    )
 
 def run_algorithm_and_save(
     input_config_id: str,
@@ -402,7 +458,7 @@ def run_algorithm_and_save(
     seed: int | None = None,
     exhaustive: bool = True,
     filename: str = DEFAULT_FILENAME,
-) -> str | None:
+) -> str:
     """
     Run an algorithm on a seeded input and save the result.
     
@@ -459,7 +515,7 @@ def run_algorithm_for_all_seeds_and_save(
     seed: int | None = None,
     exhaustive: bool = True,
     filename: str = DEFAULT_FILENAME,
-) -> list[str | None]:
+) -> list[str]:
     """
     Run an algorithm on all seeded inputs for a profile and save results.
     
@@ -535,7 +591,7 @@ def save_result(
     profile_config_id: str,
     input_seeding_id: str,
     filename: str = DEFAULT_FILENAME,
-) -> str | None:
+) -> str:
     """
     Save an algorithm result to file.
     
@@ -563,7 +619,6 @@ def save_result(
         "algorithm_name": algorithm_name,
         "committee_size": comm_size,
         "exhaustive": exhaustive,
-        "saved_at": datetime.now().isoformat(),
     }
 
     result_record: AlgorithmResultRecord = {
@@ -578,8 +633,7 @@ def save_result(
         profile_config = _get_profile_config(data, profile_config_id)
         input_seeding = _get_input_seeding(profile_config, input_seeding_id)
     except KeyError as exc:
-        print(f"Saving result failed because of missing metadata: {exc}")
-        return None
+        raise ValueError(f"Saving result failed because of missing metadata: {exc}")
 
     algorithm_results = _get_algorithm_results(input_seeding)
     if algorithm_result_id in algorithm_results:
@@ -606,7 +660,7 @@ def gen_result_properties_and_save(
     input_seeding_id: str,
     algorithm_result_id: str,
     filename: str = DEFAULT_FILENAME,
-) -> bool:
+):
     """
     Compute properties for an algorithm result and save them.
     
@@ -661,7 +715,7 @@ def save_result_properties(
     input_seeding_id: str,
     algorithm_result_id: str,
     filename: str = DEFAULT_FILENAME,
-) -> bool:
+):
     """
     Save properties for an algorithm result.
     
@@ -684,12 +738,11 @@ def save_result_properties(
         algorithm_results = _get_algorithm_results(input_seeding)
         algorithm_result = algorithm_results[algorithm_result_id]
     except KeyError as exc:
-        print(f"Saving result properties failed because of missing metadata: {exc}")
-        return False
+        raise ValueError(f"Saving result properties failed because of missing metadata: {exc}")
 
     algorithm_result["properties"] = result_properties
     save_to_file(filename, data)
-    return True
+    return
 
 
 
@@ -791,7 +844,6 @@ def load_result(
             algorithm_name=metadata_record["algorithm_name"],
             committee_size=metadata_record["committee_size"],
             exhaustive=metadata_record["exhaustive"],
-            saved_at=datetime.fromisoformat(metadata_record["saved_at"]),
         ),
         lottery=deserialize_weighted_candidate_sets_list(algorithm_result["lottery"]),
         properties=None,
@@ -880,7 +932,6 @@ def load_result_with_properties(
             algorithm_name=metadata_record["algorithm_name"],
             committee_size=metadata_record["committee_size"],
             exhaustive=metadata_record["exhaustive"],
-            saved_at=datetime.fromisoformat(metadata_record["saved_at"]),
         ),
         lottery=deserialize_weighted_candidate_sets_list(algorithm_result["lottery"]),
         properties=properties,
@@ -927,11 +978,11 @@ def get_input_seeding_ids_list(
 
 def get_algorithm_result_ids_list(
     profile_config_id: str,
-    input_seeding_id: str,
+    input_seeding_id: str | None,
     filename: str = DEFAULT_FILENAME,
 ) -> list[tuple[str, AlgorithmResultMetadata]]:
     """
-    Get a list of all algorithm result IDs with their metadata for a given seeding.
+    Get a list of all algorithm result IDs with their metadata for a given seeding, if seeding is None, all alg runs are given.
     
     This allows filtering and sorting on metadata properties like committee_size and algorithm_name.
     
@@ -946,24 +997,32 @@ def get_algorithm_result_ids_list(
     data = load_file(filename)
     try:
         profile_config = _get_profile_config(data, profile_config_id)
-        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
+        if input_seeding_id == None:
+            seeding_id_list = get_input_seeding_ids_list(profile_config_id=profile_config_id, filename=filename)
+        else:
+            seeding_id_list = [input_seeding_id]
+        
+        input_seeding_list = []
+        for seeding_id in seeding_id_list:
+            input_seeding_list.append(_get_input_seeding(profile_config, seeding_id))
     except KeyError as exc:
         raise ValueError(
             f"Failed to load input seeding '{profile_config_id}/{input_seeding_id}' "
             f"from '{filename}': {exc}"
         )
     
-    algorithm_results = _get_algorithm_results(input_seeding)
     result_list = []
-    for result_id, result_record in algorithm_results.items():
-        metadata_record = result_record["metadata"]
-        metadata = AlgorithmResultMetadata(
-            algorithm_seed=metadata_record["algorithm_seed"],
-            algorithm_name=metadata_record["algorithm_name"],
-            committee_size=metadata_record["committee_size"],
-            exhaustive=metadata_record["exhaustive"],
-            saved_at=datetime.fromisoformat(metadata_record["saved_at"]),
-        )
-        result_list.append((result_id, metadata))
+    for input_seeding in input_seeding_list:
+        algorithm_results = _get_algorithm_results(input_seeding)
+        for result_id, result_record in algorithm_results.items():
+            metadata_record = result_record["metadata"]
+            metadata = AlgorithmResultMetadata(
+                algorithm_seed=metadata_record["algorithm_seed"],
+                algorithm_name=metadata_record["algorithm_name"],
+                committee_size=metadata_record["committee_size"],
+                exhaustive=metadata_record["exhaustive"],
+            )
+            if (result_id, metadata) not in result_list:
+                result_list.append((result_id, metadata))
     return result_list
 

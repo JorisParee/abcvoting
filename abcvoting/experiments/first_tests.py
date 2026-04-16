@@ -27,6 +27,7 @@ models = [
 default_algorithms = [
     "randomized-softmax-equal-shares",
     "randomized-softmax-sequential-phragmen",
+    "randomized-softmax-sequential-phragmen_leveled-full-committee_mes-like-to-level-load",
     "randomized-softmax-gjcr",
 ]#abcrules.RANDOMIZED_RULE_IDS
 default_committee_sizes = [6]

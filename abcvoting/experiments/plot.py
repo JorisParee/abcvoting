@@ -5,6 +5,8 @@ from abcvoting.randomized import WeightedCandidateSet
 import matplotlib.pyplot as plt
 import numpy as np
 from fractions import Fraction
+import io
+import base64
 
 
 def visualize_approval_profile(profile: Profile,
@@ -232,3 +234,37 @@ def plot_grouped_rules_barchart(results_dict: dict[str, list[WeightedCandidateSe
     plt.legend()
     plt.tight_layout()
     plt.show()
+
+
+
+
+def make_mini_boxplot(values, y_range=None, width=1.2, height=0.6):
+    if not values:
+        return ""
+
+    fig, ax = plt.subplots(figsize=(width, height))
+
+    ax.boxplot(values, vert=True, widths=0.6)
+
+    # Remove all visual clutter
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+
+    # Apply shared y-axis range if provided
+    if y_range is not None:
+        ax.set_ylim(y_range)
+
+    plt.tight_layout()
+
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+
+    return f'<img src="data:image/png;base64,{img_base64}" width="120" height="60"/>'

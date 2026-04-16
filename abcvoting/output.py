@@ -241,7 +241,7 @@ import argparse
 # Add argument parsing
 parser = argparse.ArgumentParser(description="Run ABC voting experiments.")
 parser.add_argument('--detailed', action='store_true', help='Enable detailed output (sets verbosity to DETAILS)')
-args = parser.parse_args()
+args = parser.parse_args(args=[])
 
 # Set verbosity based on flag
 if args.detailed:
