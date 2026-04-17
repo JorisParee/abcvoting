@@ -237,18 +237,73 @@ def plot_grouped_rules_barchart(results_dict: dict[str, list[WeightedCandidateSe
 
 
 
+def make_fractional_committee_fig(fractional_committee: list[tuple[int, Fraction]],
+                              candidate_order: list[int] | None = None,
+                              figsize: tuple[int, int] = (2, 1),
+                              show_y_axis: bool = True):
+    """
+    Create a bar chart showing the fractional committee distribution.
+    
+    Parameters
+    ----------
+    fractional_committee : list[tuple[int, Fraction]]
+        List of (candidate, fraction) pairs representing the fractional committee.
+    candidate_order : list[int], optional
+        Custom order for candidates on the x-axis (list of candidate IDs).
+        If None, use default order from fractional_committee.
+    title : str
+        Title for the plot. Default: "Fractional Committee Distribution".
+    figsize : tuple[int, int]
+        Figure size (width, height) in inches. Default: (10, 6).
+    """
 
-def make_mini_boxplot(values, y_range=None, width=1.2, height=0.6):
+    if len(fractional_committee) == 0:
+        return "Empty"
+
+    # Unzip candidates and fractions
+    candidates, fractions = zip(*fractional_committee)
+    
+    # Apply custom candidate order if provided
+    if candidate_order is not None:
+        ordered_fractions = [dict(fractional_committee).get(c, 0) for c in candidate_order]
+        candidates = candidate_order
+        fractions = ordered_fractions
+    
+    # Plot
+
+    fig, ax = plt.subplots(figsize=figsize)
+
+    x = np.arange(len(candidates))
+    plt.bar(x, [float(f) for f in fractions])
+    ax.set_xticks(x, [str(c) for c in candidates])
+    ax.set_ylim((0,1))
+
+    if not show_y_axis:
+        ax.set_yticks([])
+
+    plt.tight_layout()
+
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="200" height="100"/>'
+
+def make_mini_boxplot_fig(values, y_range=None, width=1.2, height=0.6, show_y_axis: bool = False):
     if not values:
         return ""
 
-    fig, ax = plt.subplots(figsize=(width, height))
+    fig, ax = plt.subplots(figsize=(width + (0.3 if show_y_axis else 0), height))
 
     ax.boxplot(values, vert=True, widths=0.6)
 
     # Remove all visual clutter
     ax.set_xticks([])
-    ax.set_yticks([])
+    if not show_y_axis:
+        ax.set_yticks([])
 
     for spine in ax.spines.values():
         spine.set_visible(False)
