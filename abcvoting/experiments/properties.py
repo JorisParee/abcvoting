@@ -87,7 +87,7 @@ def fractional_committees_ln_distance(committee1: list[tuple[Candidate, Fraction
     for cand in candidates_list:
         frac1 = candidates1.get(cand, Fraction(0))
         frac2 = candidates2.get(cand, Fraction(0))
-        distance += (frac1 - frac2) ** n
+        distance += abs(frac1 - frac2) ** n
     return Fraction(distance**(1/n))
 
 def normalized_swap_distance_KendallTau(profile: Profile, 
