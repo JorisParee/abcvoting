@@ -1,5 +1,6 @@
 import math
 
+from abcvoting.experiments.properties import normalizeLottery
 from abcvoting.preferences import Profile
 from abcvoting.randomized import WeightedCandidateSet
 import matplotlib.pyplot as plt
@@ -323,3 +324,82 @@ def make_mini_boxplot_fig(values, y_range=None, width=1.2, height=0.6, show_y_ax
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
 
     return f'<img src="data:image/png;base64,{img_base64}" width="120" height="60"/>'
+
+def make_grouped_frac_committee_barchart(frac_committee_dict: dict[str, list[tuple[int,Fraction]]],
+                                candidate_order: list[int] | None = None,
+                                show_y_label: bool = False,
+                                figsize: tuple[int, int] = (3, 1)):
+    """
+    Create a grouped bar chart comparing fractional committees across multiple rules.
+    
+    Parameters
+    ----------
+   candidate_order : list[int], optional
+        Custom order for candidates on the x-axis (list of candidate IDs).
+        If None, use default order.
+    figsize : tuple[int, int]
+        Figure size (width, height) in inches. Default: (14, 6).
+    """
+    # Calculate weights for each rule and candidate
+    all_weights = {}
+    all_candidates = set()
+
+    
+    
+    for rule_name, result in frac_committee_dict.items():
+        candidate_weights = {cand: weight for (cand, weight) in result}
+        all_weights[rule_name] = candidate_weights
+        all_candidates.update(candidate_weights.keys())
+    
+    # Determine candidate order
+    if candidate_order is not None:
+        candidates = candidate_order
+    else:
+        candidates = sorted(all_candidates)
+    
+    # Prepare data for grouped bar chart
+    x = np.arange(len(candidates))
+    width = 0.8 / len(frac_committee_dict)
+    
+    # Plot
+    fig, ax = plt.subplots(figsize=figsize)
+    
+    for i, (rule_name, candidate_weights) in enumerate(all_weights.items()):
+        weights = [candidate_weights.get(c, 0) for c in candidates]
+        offset = width * (i - len(frac_committee_dict) / 2 + 0.5)
+        ax.bar(x + offset, weights, width, label=rule_name)
+    
+    ax.set_xticks(x, [str(c) for c in candidates])
+    if show_y_label:
+        ax.set_yticks([0,1])
+    #ax.legend()
+    
+    plt.tight_layout()
+
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+
+    return f'<img src="data:image/png;base64,{img_base64}" width="120" height="60"/>'
+
+def make_frac_committee_compare_fig(
+        frac_committee1: list[tuple[int,Fraction]],
+        frac_committee2: list[tuple[int,Fraction]],
+        rules_name: tuple[str, str] | None = None,
+        candidate_order: list[int] | None = None,
+        show_y_label: bool = False,
+        figsize: tuple [int, int] = (3, 1),
+):
+    if rules_name is None:
+        rules_name = ("1", "2")
+
+    return make_grouped_frac_committee_barchart(
+        frac_committee_dict={rules_name[0]: frac_committee1, rules_name[1]: frac_committee2},
+        show_y_label=show_y_label,
+        figsize=figsize,
+        candidate_order=candidate_order,
+    )

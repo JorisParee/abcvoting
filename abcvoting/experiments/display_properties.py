@@ -3,14 +3,16 @@
 from enum import Enum
 from typing import Literal, cast
 
-from abcvoting.experiments.properties import fractional_committees_l1_distance, fractional_committees_ln_distance, overlap_fraction_weights, subset_fraction
-from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_ids_list, get_profile_config_list, load_result_with_properties
-from abcvoting.experiments.plot import make_fractional_committee_fig, make_mini_boxplot_fig
+from abcvoting.experiments.properties import fractional_committees_l1_distance, fractional_committees_ln_distance, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction
+from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties
+from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_mini_boxplot_fig
 from abcvoting.misc import rounded_fraction
 from IPython.display import HTML, display
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
+
+from abcvoting.preferences import Profile
 
 class properties_enum(Enum):
     EJR_PLUS_FRACTION = "Ejr_plus_fraction",
@@ -18,10 +20,17 @@ class properties_enum(Enum):
     FRACTIONAL_COMMITTEE = "fractional_committee",
     FRACTIONAL_L1_DISTANCE = "fractional_l1_distance",
     FRACTIONAL_L2_DISTANCE = "fractional_l2_distance",
+    FRACTIONAL_L1_DISTANCE_PLOTTED = "fractional_l1_distance_plotted"
+    FRACTIONAL_L2_DISTANCE_PLOTTED = "fractional_l2_distance_plotted"
     OVERLAP_FRACTION = "overlap_fraction",
     SUBSET_FRACTION ="subset_fraction"
 
-comparison_properties: list[properties_enum] = [properties_enum.FRACTIONAL_L1_DISTANCE, properties_enum.FRACTIONAL_L2_DISTANCE, properties_enum.OVERLAP_FRACTION, properties_enum.SUBSET_FRACTION]
+comparison_properties: list[properties_enum] = [properties_enum.FRACTIONAL_L1_DISTANCE, 
+                                                properties_enum.FRACTIONAL_L2_DISTANCE, 
+                                                properties_enum.FRACTIONAL_L1_DISTANCE_PLOTTED,
+                                                properties_enum.FRACTIONAL_L2_DISTANCE_PLOTTED,
+                                                properties_enum.OVERLAP_FRACTION, 
+                                                properties_enum.SUBSET_FRACTION]
 
 type results_summary =  dict[str, dict[str, tuple[AlgorithmResult | None, ResultProperties| None]]]
 type comparison_results_summary = dict[str, dict[str, dict[properties_enum, list]]]
@@ -74,7 +83,9 @@ def generate_properties_datatable(
     #retrieve all properties data
     results: results_summary = {alg_id: {seeding_id: (None, None) for seeding_id in seeding_config_ids} for alg_id in algorithms_config_ids }
     comparison_results: comparison_results_summary = {alg_id: {alg2_id: {compare_prop: [] for compare_prop in comparison_properties} for alg2_id in algorithms_config_ids} for alg_id in algorithms_config_ids}
+    profiles: dict[str, Profile] = {}
     for seeding_config_id in seeding_config_ids:
+        profiles[seeding_config_id] = load_profile(profile_config_id, seeding_config_id, file_name)
         for alg in algorithms_config_ids:
             result, properties = load_result_with_properties(profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, algorithm_result_id=alg, filename=file_name)
 
@@ -125,6 +136,10 @@ def generate_properties_datatable(
                         cell_result = display_fractional_l1_distance_average(comparison_results, alg, previous_compare_alg, first=first)
                     elif previous_prop == properties_enum.FRACTIONAL_L2_DISTANCE:
                         cell_result = display_fractional_l2_distance_average(comparison_results, alg, previous_compare_alg, first=first)
+                    elif previous_prop == properties_enum.FRACTIONAL_L1_DISTANCE_PLOTTED:
+                        cell_result = display_fractional_l1_distance_average(comparison_results, alg, previous_compare_alg, first=first)
+                    elif previous_prop == properties_enum.FRACTIONAL_L2_DISTANCE_PLOTTED:
+                        cell_result = display_fractional_l2_distance_average(comparison_results, alg, previous_compare_alg, first=first)
                     elif previous_prop == properties_enum.OVERLAP_FRACTION:
                         cell_result = display_overlap_fraction_average(comparison_results, alg, previous_compare_alg, first=first)
                     elif previous_prop == properties_enum.SUBSET_FRACTION:
@@ -172,7 +187,7 @@ def generate_properties_datatable(
                     elif property == properties_enum.SHANNON_ENTROPY:
                         cell_result = display_shannon_entropy(properties)
                     elif property == properties_enum.FRACTIONAL_COMMITTEE:
-                        cell_result = display_fractional_committee(properties, first = first)
+                        cell_result = display_fractional_committee(profiles[seeding_config_id],properties, first = first)
                     elif property == properties_enum.FRACTIONAL_L1_DISTANCE:
                         dist_obj = display_fractional_l1_distance(properteis_1= properties, properties_2=results[alg2][seeding_config_id][1])
                         cell_result = dist_obj[0]
@@ -181,6 +196,14 @@ def generate_properties_datatable(
                         dist_obj = display_fractional_l2_distance(properteis_1= properties, properties_2=results[alg2][seeding_config_id][1])
                         cell_result = dist_obj[0]
                         comparison_results[alg][alg2][property].append(dist_obj[1])
+                    elif property == properties_enum.FRACTIONAL_L1_DISTANCE_PLOTTED:
+                        dist_obj = display_fractional_l1_distance(properteis_1= properties, properties_2=results[alg2][seeding_config_id][1], plot = True, profile=profiles[seeding_config_id])
+                        cell_result = dist_obj[0]
+                        comparison_results[alg][alg2][properties_enum.FRACTIONAL_L1_DISTANCE].append(dist_obj[1])
+                    elif property == properties_enum.FRACTIONAL_L2_DISTANCE_PLOTTED:
+                        dist_obj = display_fractional_l2_distance(properteis_1= properties, properties_2=results[alg2][seeding_config_id][1], plot = True, profile=profiles[seeding_config_id])
+                        cell_result = dist_obj[0]
+                        comparison_results[alg][alg2][properties_enum.FRACTIONAL_L2_DISTANCE].append(dist_obj[1])
                     elif property == properties_enum.OVERLAP_FRACTION:
                         dist_obj = display_overlap_fraction(result1=res, result2=results[alg2][seeding_config_id][0])
                         cell_result = dist_obj[0]
@@ -198,11 +221,12 @@ def generate_properties_datatable(
                 
     return data_table
 
-def display_fractional_committee(properties: ResultProperties, first):
+def display_fractional_committee(profile: Profile, properties: ResultProperties, first):
     frac_comm = properties.ordered_fractional_committee
     if frac_comm is None:
         return "-"
-    return make_fractional_committee_fig(fractional_committee=frac_comm, show_y_axis=first)
+    order = profileCandidateApprovalOrder(profile)
+    return make_fractional_committee_fig(fractional_committee=frac_comm, show_y_axis=first, candidate_order=order)
 
     
 
@@ -252,11 +276,11 @@ def display_EJR_plus_fraction_average(properties_list: results_summary, current_
     else: 
         return "-"
     
-def display_fractional_l1_distance(properteis_1: ResultProperties, properties_2: ResultProperties | None):
-    return display_fractional_ln_distance(1, properteis_1=properteis_1, properties_2=properties_2)
+def display_fractional_l1_distance(properteis_1: ResultProperties, properties_2: ResultProperties | None, plot:bool = False, profile: Profile | None = None):
+    return display_fractional_ln_distance(1, properteis_1=properteis_1, properties_2=properties_2, plot=plot, profile= profile)
 
-def display_fractional_l2_distance(properteis_1: ResultProperties, properties_2: ResultProperties | None):
-    return display_fractional_ln_distance(2, properteis_1=properteis_1, properties_2=properties_2)
+def display_fractional_l2_distance(properteis_1: ResultProperties, properties_2: ResultProperties | None, plot:bool = False, profile: Profile | None = None):
+    return display_fractional_ln_distance(2, properteis_1=properteis_1, properties_2=properties_2, plot=plot, profile=profile)
 
 def display_fractional_l1_distance_average(propertylist: comparison_results_summary, alg1: str, alg2: str, first: bool):
     return display_fractional_ln_distance_average(properties_enum.FRACTIONAL_L1_DISTANCE, propertylist=propertylist, alg1=alg1, alg2=alg2, first=first)
@@ -273,10 +297,19 @@ def display_fractional_ln_distance_average(n: Literal[properties_enum.FRACTIONAL
         prop_enum=n
     )
 
-def display_fractional_ln_distance(n: int, properteis_1: ResultProperties, properties_2: ResultProperties | None):
+def display_fractional_ln_distance(n: int, properteis_1: ResultProperties, properties_2: ResultProperties | None, plot: bool, profile: Profile | None = None):
     if properteis_1.ordered_fractional_committee is None or properties_2 is None or properties_2.ordered_fractional_committee is None:
         return ("-", None)
     dist = fractional_committees_ln_distance(properteis_1.ordered_fractional_committee, properties_2.ordered_fractional_committee, n = n)
+    
+    if profile:
+        order = profileCandidateApprovalOrder(profile)
+    else:
+        order = None
+
+    if plot:
+        plot_html = make_frac_committee_compare_fig(properteis_1.ordered_fractional_committee, properties_2.ordered_fractional_committee, candidate_order = order)
+        return (f"{dist:.3f}<br>{plot_html}", dist)
     return (f"{dist:.3f}", dist)
 
 

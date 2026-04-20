@@ -5,17 +5,10 @@ from typing import Callable
 from abcvoting.preferences import Profile
 from abcvoting.misc import CandidateSet
 from abcvoting.randomized import Candidate, WeightedCandidateSet
-
 from fractions import Fraction
-
 from abcvoting.properties import check_EJR_plus, check_priceability
 
-def normalizeLottery(result: list[WeightedCandidateSet]) -> list[WeightedCandidateSet]:
-    total_weight = sum(wc.weight for wc in result)
-    if total_weight == 0:
-        raise ValueError("Total weight of the result is 0, cannot normalize lottery.")
-    normalized_result = [WeightedCandidateSet(wc.candidateSet, wc.weight / total_weight) for wc in result]
-    return normalized_result
+# Profile properties ----------------------------------------------
 
 def profileCandidateApprovalFractions(profile: Profile
                                       ) -> list[tuple[Candidate, Fraction]]:
@@ -27,6 +20,23 @@ def profileCandidateApprovalFractions(profile: Profile
                 total_weight += voter[1].weight
         output.append((candidate, Fraction(total_weight, profile.total_weight())))
     return output
+
+def profileCandidateApprovalOrder(profile: Profile):
+    candApprovalFractions = profileCandidateApprovalFractions(profile)
+    candApprovalFractions.sort(key= lambda x: x[1], reverse=True)
+    return [x[0] for x in candApprovalFractions]
+
+
+#Lottery result  ----------------------------------------------------------
+
+def normalizeLottery(result: list[WeightedCandidateSet]) -> list[WeightedCandidateSet]:
+    total_weight = sum(wc.weight for wc in result)
+    if total_weight == 0:
+        raise ValueError("Total weight of the result is 0, cannot normalize lottery.")
+    normalized_result = [WeightedCandidateSet(wc.candidateSet, wc.weight / total_weight) for wc in result]
+    return normalized_result
+
+#Fractional committee result --------------------------------------------
 
 def fractionalCommittee(profile: Profile,
                          result: list[WeightedCandidateSet]
@@ -56,6 +66,67 @@ def _sort_fractional_committee_by_candidate(committee: list[tuple[Candidate, Fra
                                             descending: bool = False
                                             ):
         return sorted(committee, key=lambda x: x[0], reverse=descending)
+
+
+
+#Lottery properties -------------------------------------------------
+
+def averager_committee_size(result:list[WeightedCandidateSet]):
+    total_weight = sum(wc.weight for wc in result)
+    
+    if total_weight == 0:
+        raise ValueError("Total weight of the result is 0, cannot calculate average comm size.")
+    size = sum(wc.weight * len(wc.candidateSet) for wc in result)
+    return size/total_weight
+
+
+def property_overlap_fraction(result: list[WeightedCandidateSet], 
+                              property: Callable[[CandidateSet], bool]
+                              ) -> Fraction:
+    result = normalizeLottery(result)
+    overlap_weight = sum(wc.weight for wc in result if (len(wc.candidateSet) != 0 and property(wc.candidateSet)))
+    return Fraction(overlap_weight)
+
+
+def EJRplus_fraction(result: list[WeightedCandidateSet],
+                     profile: Profile
+                     ) -> Fraction:
+    return property_overlap_fraction(result, functools.partial(check_EJR_plus, profile))
+
+def priceable_fraction(result: list[WeightedCandidateSet],
+                       profile: Profile) -> Fraction:
+    return property_overlap_fraction(result, functools.partial(check_priceability, profile))
+
+
+def overlap_fraction_weights(result1: list[WeightedCandidateSet],
+                            result2: list[WeightedCandidateSet]
+                     ) -> Fraction:
+    '''Return the fraction of the total weight that is in both result1 and result2, i.e., the fraction of the weight that is in the overlap of the two results.'''
+    result1 = normalizeLottery(result1)
+    result2 = normalizeLottery(result2)
+    overlap_weight = sum(min(wc1.weight, wc2.weight) for wc1 in result1 for wc2 in result2 if wc1.candidateSet == wc2.candidateSet)
+    return Fraction(overlap_weight)
+
+def subset_fraction(result1: list[WeightedCandidateSet],
+                    result2: list[WeightedCandidateSet]
+                    ) -> Fraction:
+    '''Returns the fraction of the total weight of result1 that is also in result2, i.e., the fraction of the weight of result1 that is a subset of result2.'''
+    result1 = normalizeLottery(result1)
+    result2 = normalizeLottery(result2)
+    subset_weight = sum(wc1.weight for wc1 in result1 if any(wc1.candidateSet == wc2.candidateSet for wc2 in result2))
+    return Fraction(subset_weight)
+
+def shannon_entropy(result: list[WeightedCandidateSet]) -> float:
+    result = normalizeLottery(result)
+    entropy = 0.0
+    for wc in result:
+        p = float(wc.weight)
+        if p > 0:
+            entropy -= p * math.log2(p)
+    return entropy
+
+
+#Fractional committee interrule properties ----------------------
 
 
 def fractional_committees_l1_distance(committee1: list[tuple[Candidate, Fraction]], 
@@ -108,47 +179,5 @@ def normalized_swap_distance_KendallTau(profile: Profile,
     return Fraction(2 * distance, profile.total_weight() * (profile.total_weight() - 1))
 
 
-def property_overlap_fraction(result: list[WeightedCandidateSet], 
-                              property: Callable[[CandidateSet], bool]
-                              ) -> Fraction:
-    result = normalizeLottery(result)
-    overlap_weight = sum(wc.weight for wc in result if (len(wc.candidateSet) != 0 and property(wc.candidateSet)))
-    return Fraction(overlap_weight)
 
-def EJRplus_fraction(result: list[WeightedCandidateSet],
-                     profile: Profile
-                     ) -> Fraction:
-    return property_overlap_fraction(result, functools.partial(check_EJR_plus, profile))
-
-def priceable_fraction(result: list[WeightedCandidateSet],
-                       profile: Profile) -> Fraction:
-    return property_overlap_fraction(result, functools.partial(check_priceability, profile))
-
-
-def overlap_fraction_weights(result1: list[WeightedCandidateSet],
-                            result2: list[WeightedCandidateSet]
-                     ) -> Fraction:
-    '''Return the fraction of the total weight that is in both result1 and result2, i.e., the fraction of the weight that is in the overlap of the two results.'''
-    result1 = normalizeLottery(result1)
-    result2 = normalizeLottery(result2)
-    overlap_weight = sum(min(wc1.weight, wc2.weight) for wc1 in result1 for wc2 in result2 if wc1.candidateSet == wc2.candidateSet)
-    return Fraction(overlap_weight)
-
-def subset_fraction(result1: list[WeightedCandidateSet],
-                    result2: list[WeightedCandidateSet]
-                    ) -> Fraction:
-    '''Returns the fraction of the total weight of result1 that is also in result2, i.e., the fraction of the weight of result1 that is a subset of result2.'''
-    result1 = normalizeLottery(result1)
-    result2 = normalizeLottery(result2)
-    subset_weight = sum(wc1.weight for wc1 in result1 if any(wc1.candidateSet == wc2.candidateSet for wc2 in result2))
-    return Fraction(subset_weight)
-
-def shannon_entropy(result: list[WeightedCandidateSet]) -> float:
-    result = normalizeLottery(result)
-    entropy = 0.0
-    for wc in result:
-        p = float(wc.weight)
-        if p > 0:
-            entropy -= p * math.log2(p)
-    return entropy
 
