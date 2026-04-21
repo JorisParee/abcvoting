@@ -1,7 +1,7 @@
 
 import functools
 import math
-from typing import Callable
+from typing import Callable, Literal
 from abcvoting.preferences import Profile
 from abcvoting.misc import CandidateSet
 from abcvoting.randomized import Candidate, WeightedCandidateSet
@@ -86,7 +86,11 @@ def expected_PAV_score(result: list[WeightedCandidateSet], profile: Profile):
     if total_weight == 0:
         raise ValueError("Total weight of the result is 0, cannot calculate average comm size.")
     PAVscore = sum(wc.weight * thiele_score("pav", profile, wc.candidateSet) for wc in result)
-    return PAVscore/total_weight
+    if isinstance(PAVscore, (Fraction, float)):
+        return Fraction(PAVscore / total_weight)
+    if PAVscore == 0:
+            return Fraction(0)
+    raise ValueError(f"PAVscore is of unknown type {PAVscore}")
 
 
 

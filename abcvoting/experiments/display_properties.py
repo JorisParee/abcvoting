@@ -165,7 +165,7 @@ def generate_properties_datatable(
                     data_table[row][col] = cell_result
                     col +=1
                     first = False
-
+            print(f"Finished datatable generation for property {previous_prop}")
             previous_prop = property 
             previous_compare_alg = alg2
 
@@ -283,7 +283,7 @@ def display_expected_committee_size(properties: ResultProperties):
 
 def display_expected_committee_size_average(result: results_summary, current_alg: str, first: bool):
     return display_avg_float_value(properties_list=result, current_alg=current_alg, first=first, 
-                                propgetter=lambda res, prop: None if prop.expected_PAV is None else float(prop.expected_PAV), y_axis_min= 0, y_axis_max=True)
+                                propgetter=lambda res, prop: None if prop.expected_comm_size is None else float(prop.expected_comm_size), y_axis_min= 0, y_axis_max=True)
 
 
 def display_avg_float_value(properties_list: results_summary, current_alg: str, first:bool, propgetter: Callable[[AlgorithmResult, ResultProperties], float | None], y_axis_min: float | bool, y_axis_max: float | bool ):
@@ -307,7 +307,7 @@ def display_avg_float_value(properties_list: results_summary, current_alg: str, 
 
     if isinstance(y_axis_max, float):
         max_value = y_axis_max
-    elif y_axis_max:
+    elif y_axis_max and all_values:
         max_value = max(all_values)
     else:
         max_value = None

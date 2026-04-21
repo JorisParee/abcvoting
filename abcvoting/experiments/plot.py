@@ -8,6 +8,7 @@ import numpy as np
 from fractions import Fraction
 import io
 import base64
+from abcvoting.scores import thiele_score
 
 
 def visualize_approval_profile(profile: Profile,
@@ -311,7 +312,7 @@ def make_mini_boxplot_fig(values, y_range=None, width=1.2, height=0.6, show_y_ax
 
     # Apply shared y-axis range if provided
     if y_range is not None:
-        ax.set_ylim(y_range)
+        ax.set_ylim(bottom=y_range[0], top = y_range[1])
 
     plt.tight_layout()
 
@@ -324,6 +325,53 @@ def make_mini_boxplot_fig(values, y_range=None, width=1.2, height=0.6, show_y_ax
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
 
     return f'<img src="data:image/png;base64,{img_base64}" width="120" height="60"/>'
+
+
+def make_grouped_barchart(input: dict[str, list[tuple[str, float]]], order: list[str] | None = None, figsize: tuple[int, int]= (6,3), show_y_label:bool = False):
+    # Extract all names from the input data
+    all_names: set = set()
+    for group, values in input.items():
+        for name, value in values:
+            all_names.add(name)
+
+    # Determine the order of names on x-axis
+    if order is not None:
+        all_names_list = order + [item for item in all_names.difference(set(order))]
+    else:
+        all_names_list = sorted(all_names)
+
+    x = np.arange(len(all_names_list))
+    width = 0.8 / len(input)
+    
+    # Plot
+    fig, ax = plt.subplots(figsize=figsize)
+
+    for i, (group, values) in enumerate(input.items()):
+        # Create a mapping of name to value for this group
+        values_dict = {name: value for name, value in values}
+        # Get values in the correct order, using 0 for missing names
+        ordered_values = [values_dict.get(name, 0) for name in all_names_list]
+        
+        offset = width * (i - len(input) / 2 + 0.5)
+        ax.bar(x + offset, [float(value) for value in ordered_values], width, label=group)
+
+    ax.set_xticks(x, all_names_list)
+
+    if show_y_label:
+        ax.set_yticks([0,1])
+
+    plt.tight_layout()
+
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+
+    return f'<img src="data:image/png;base64,{img_base64}" width="600" height="300"/>'
+
 
 def make_grouped_frac_committee_barchart(frac_committee_dict: dict[str, list[tuple[int,Fraction]]],
                                 candidate_order: list[int] | None = None,
@@ -403,3 +451,24 @@ def make_frac_committee_compare_fig(
         figsize=figsize,
         candidate_order=candidate_order,
     )
+
+
+
+def make_lottery_overlap_fig(lottery1: list[WeightedCandidateSet], lottery2: list[WeightedCandidateSet], profile: Profile, figsize: tuple[int, int] = (6, 3)):
+    """
+    Create a bar chart showing committees from lottery1 ordered by PAV score, with bar heights representing overlap weights.
+    """
+
+    all_committees = [comm1.candidateSet for comm1 in lottery1] + [comm2.candidateSet for comm2 in lottery2]
+
+    all_committees_with_score = []
+    for comm in all_committees:
+        all_committees_with_score.append((comm, thiele_score("pav", profile, comm)) )
+    sorted_committees = [str(comm) for comm, score in sorted(all_committees_with_score, key=lambda x: x[1] )]
+
+
+    bars = {"alg1": [(str(comm1.candidateSet), float(comm1.weight)) for comm1 in lottery1],
+            "alg2": [(str(comm2.candidateSet), float(comm2.weight)) for comm2 in lottery2]}
+
+
+    return make_grouped_barchart(bars, sorted_committees)
