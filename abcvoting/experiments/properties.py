@@ -7,6 +7,7 @@ from abcvoting.misc import CandidateSet
 from abcvoting.randomized import Candidate, WeightedCandidateSet
 from fractions import Fraction
 from abcvoting.properties import check_EJR_plus, check_priceability
+from abcvoting.scores import thiele_score
 
 # Profile properties ----------------------------------------------
 
@@ -79,6 +80,63 @@ def averager_committee_size(result:list[WeightedCandidateSet]):
     size = sum(wc.weight * len(wc.candidateSet) for wc in result)
     return size/total_weight
 
+def expected_PAV_score(result: list[WeightedCandidateSet], profile: Profile):
+    total_weight = sum(wc.weight for wc in result)
+    
+    if total_weight == 0:
+        raise ValueError("Total weight of the result is 0, cannot calculate average comm size.")
+    PAVscore = sum(wc.weight * thiele_score("pav", profile, wc.candidateSet) for wc in result)
+    return PAVscore/total_weight
+
+
+
+def lottery_overlap_abs(result1: list[WeightedCandidateSet],
+                            result2: list[WeightedCandidateSet]
+                                      ) -> Fraction:
+    committees = set([frozenset(comm.candidateSet) for comm in result1] + [frozenset(comm.candidateSet) for comm in result2])
+    lottery1 = {frozenset(comm.candidateSet): comm.weight for comm in result1}
+    lottery2 = {frozenset(comm.candidateSet): comm.weight for comm in result2}
+    overlap = sum(min(lottery1.get(comm, 0), lottery2.get(comm, 0)) for comm in committees)
+    return Fraction(overlap)
+
+def lottery_overlap_share(result1: list[WeightedCandidateSet],
+                            result2: list[WeightedCandidateSet]
+                                      ) -> Fraction:
+    abs_overlap = lottery_overlap_abs(result1=result1, result2=result2)
+    total_1 = sum(comm.weight for comm in result1)
+    return Fraction(abs_overlap, total_1)
+
+def lottery_shared_candidates_abs(result1: list[WeightedCandidateSet],
+                            result2: list[WeightedCandidateSet]
+                                      ) -> Fraction:
+    lottery1 = {frozenset(comm.candidateSet): comm.weight for comm in result1}
+    lottery2 = {frozenset(comm.candidateSet): comm.weight for comm in result2}
+    overlap = sum(lottery1.get(comm, 0) for comm in lottery2.keys() if lottery2[comm] > 0)
+    return Fraction(overlap)
+
+def lottery_shared_candidates_share(result1: list[WeightedCandidateSet],
+                            result2: list[WeightedCandidateSet]
+                                      ) -> Fraction:
+    shared_abs = lottery_shared_candidates_abs(result1=result1, result2=result2)
+    total_1 = sum(comm.weight for comm in result1)
+    return Fraction(shared_abs, total_1)
+
+def lottery_own_unique_abs(result1: list[WeightedCandidateSet],
+                            result2: list[WeightedCandidateSet]
+                                      ) -> Fraction:
+    lottery1 = {frozenset(comm.candidateSet): comm.weight for comm in result1}
+    lottery2 = {frozenset(comm.candidateSet): comm.weight for comm in result2}
+    overlap = sum(lottery1[comm] for comm in lottery1.keys() if lottery2.get(comm, 0) == 0)
+    return Fraction(overlap)
+
+def lottery_own_unique_share(result1: list[WeightedCandidateSet],
+                            result2: list[WeightedCandidateSet]
+                                      ) -> Fraction:
+    own_abs = lottery_own_unique_abs(result1=result1, result2=result2)
+    total_1 = sum(comm.weight for comm in result1)
+    return Fraction(own_abs, total_1)
+
+
 
 def property_overlap_fraction(result: list[WeightedCandidateSet], 
                               property: Callable[[CandidateSet], bool]
@@ -128,6 +186,51 @@ def shannon_entropy(result: list[WeightedCandidateSet]) -> float:
 
 #Fractional committee interrule properties ----------------------
 
+def fractional_committee_overlap_abs(committee1: list[tuple[Candidate, Fraction]], 
+                                      committee2: list[tuple[Candidate, Fraction]]
+                                      ) -> Fraction:
+    candidates = set([cand for cand, w in committee1] + [cand for cand, w in committee2])
+    comm1 = {cand: w for cand, w in committee1}
+    comm2 = {cand: w for cand, w in committee2}
+    overlap = sum(min(comm1.get(cand, 0), comm2.get(cand, 0)) for cand in candidates)
+    return Fraction(overlap)
+
+def fractional_committee_overlap_share(committee1: list[tuple[Candidate, Fraction]], 
+                                      committee2: list[tuple[Candidate, Fraction]]
+                                      ) -> Fraction:
+    abs_overlap = fractional_committee_overlap_abs(committee1=committee1, committee2=committee2)
+    total_1 = sum(w for cand, w in committee1)
+    return Fraction(abs_overlap, total_1)
+
+def fractional_committee_shared_candidates_abs(committee1: list[tuple[Candidate, Fraction]], 
+                                      committee2: list[tuple[Candidate, Fraction]]
+                                      ) -> Fraction:
+    comm1 = {cand: w for cand, w in committee1}
+    overlap = sum(comm1.get(cand, 0) for cand, w in committee2 if w > 0)
+    return Fraction(overlap)
+
+def fractional_committee_shared_candidates_share(committee1: list[tuple[Candidate, Fraction]], 
+                                      committee2: list[tuple[Candidate, Fraction]]
+                                      ) -> Fraction:
+    shared_abs = fractional_committee_shared_candidates_abs(committee1=committee1, committee2=committee2)
+    total_1 = sum(w for cand, w in committee1)
+    return Fraction(shared_abs, total_1)
+
+def fractional_committee_own_unique_abs(committee1: list[tuple[Candidate, Fraction]], 
+                                      committee2: list[tuple[Candidate, Fraction]]
+                                      ) -> Fraction:
+    comm2 = {cand: w for cand, w in committee2}
+    overlap = sum(w for cand, w in committee1 if comm2.get(cand, 0) == 0)
+    return Fraction(overlap)
+
+def fractional_committee_own_unique_share(committee1: list[tuple[Candidate, Fraction]], 
+                                      committee2: list[tuple[Candidate, Fraction]]
+                                      ) -> Fraction:
+    own_abs = fractional_committee_own_unique_abs(committee1=committee1, committee2=committee2)
+    total_1 = sum(w for cand, w in committee1)
+    return Fraction(own_abs, total_1)
+
+    
 
 def fractional_committees_l1_distance(committee1: list[tuple[Candidate, Fraction]], 
                                       committee2: list[tuple[Candidate, Fraction]]
@@ -143,22 +246,12 @@ def fractional_committees_ln_distance(committee1: list[tuple[Candidate, Fraction
                                       committee2: list[tuple[Candidate, Fraction]],
                                       n: int
                                       ) -> Fraction:
-    candidates_list = []
-    candidates1 = {}
-    for cand in committee1:
-        candidates1[cand[0]] = cand[1]
-        candidates_list.append(cand[0])
-    candidates2 = {}
-    for cand in committee2:
-        candidates2[cand[0]] = cand[1]
-        if cand[0] not in candidates_list:
-            candidates_list.append(cand[0])
     
-    distance = Fraction(0)
-    for cand in candidates_list:
-        frac1 = candidates1.get(cand, Fraction(0))
-        frac2 = candidates2.get(cand, Fraction(0))
-        distance += abs(frac1 - frac2) ** n
+    candidates = set([cand for cand, w in committee1] + [cand for cand, w in committee2])
+    comm1 = {cand: w for cand, w in committee1}
+    comm2 = {cand: w for cand, w in committee2}
+    distance = sum(abs(comm1.get(cand, 0) - comm2.get(cand, 0)) for cand in candidates)
+
     return Fraction(distance**(1/n))
 
 def normalized_swap_distance_KendallTau(profile: Profile, 
@@ -179,5 +272,22 @@ def normalized_swap_distance_KendallTau(profile: Profile,
     return Fraction(2 * distance, profile.total_weight() * (profile.total_weight() - 1))
 
 
+#Candidate corralations
 
+def pointwiseMutualInformation(candidate1: Candidate, candidat_2: Candidate, lottery: list[WeightedCandidateSet]):
+    lottery = normalizeLottery(lottery)
+    P_ab = 0
+    P_a = 0
+    P_b = 0
+    for comm in lottery:
+        if candidate1 in comm.candidateSet:
+            p_a += comm.weight
+        if candidat_2 in comm.candidateSet:
+            p_b += comm.weight
+        if candidate1 in comm.candidateSet and candidat_2 in comm.candidateSet:
+            p_ab += comm.weight
 
+    return math.log2(P_ab / (P_a * P_b))
+
+def normalized_pointwiseMutualInformation(candidate1: Candidate, candidat_2: Candidate, lottery: list[WeightedCandidateSet]):
+    return pointwiseMutualInformation(candidate1=candidate1, candidat_2=candidat_2, lottery=lottery)/ shannon_entropy(lottery)

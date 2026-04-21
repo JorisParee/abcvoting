@@ -17,6 +17,8 @@ import random
 from abcvoting.experiments.creation import genProfile, genResult
 from abcvoting.experiments.properties import (
     EJRplus_fraction,
+    averager_committee_size,
+    expected_PAV_score,
     fractionalCommittee,
     orderd_fractional_committee,
     priceable_fraction,
@@ -76,6 +78,8 @@ class ResultPropertiesRecord(TypedDict, total=False):
     EJR_plus_fraction: Fraction
     priceable_fraction: Fraction
     shannon_entropy: float
+    expected_PAV: Fraction
+    expected_comm_size: Fraction
 
 
 AlgorithmResultsDict = dict[str, "AlgorithmResultRecord"]
@@ -153,6 +157,8 @@ class ResultProperties:
     EJR_plus_fraction: Optional[Fraction] = None
     priceable_fraction: Optional[Fraction] = None
     shannon_entropy: Optional[float] = None
+    expected_PAV: Optional[Fraction] = None
+    expected_comm_size: Optional[Fraction] = None
     extra: dict = field(default_factory=dict)  # For extensibility
 
 @dataclass
@@ -691,6 +697,8 @@ def gen_result_properties_and_save(
     EJR_plus_fraction_value = EJRplus_fraction(result, profile)
     priceable_fraction_value = priceable_fraction(result, profile)
     shannon_entropy_value = shannon_entropy(result)
+    expected_PAV = expected_PAV_score(result=result, profile=profile)
+    expected_committee_size = averager_committee_size(result=result)
 
     result_properties: ResultPropertiesRecord = {
         "saved_at": datetime.now().isoformat(),
@@ -698,6 +706,8 @@ def gen_result_properties_and_save(
         "EJR_plus_fraction": EJR_plus_fraction_value,
         "priceable_fraction": priceable_fraction_value,
         "shannon_entropy": shannon_entropy_value,
+        "expected_PAV": expected_PAV,
+        "expected_comm_size": expected_committee_size,
     }
 
     return save_result_properties(
@@ -918,9 +928,11 @@ def load_result_with_properties(
         EJR_plus_fraction=properties_record.get("EJR_plus_fraction"),
         priceable_fraction=properties_record.get("priceable_fraction"),
         shannon_entropy=properties_record.get("shannon_entropy"),
+        expected_PAV=properties_record.get("expected_PAV"),
+        expected_comm_size=properties_record.get("expected_comm_size"),
         extra={k: v for k, v in properties_record.items() if k not in {
             "saved_at", "ordered_fractional_committee", "EJR_plus_fraction",
-            "priceable_fraction", "shannon_entropy"
+            "priceable_fraction", "shannon_entropy", "expected_PAV", "expected_comm_size"
         }}
     ) if properties_record is not None else None
 
