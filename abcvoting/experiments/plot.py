@@ -292,13 +292,13 @@ def make_fractional_committee_fig(fractional_committee: list[tuple[int, Fraction
     buf.seek(0)
 
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
-    return f'<img src="data:image/png;base64,{img_base64}" width="200" height="100"/>'
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 
-def make_mini_boxplot_fig(values, y_range=None, width=1.2, height=0.6, show_y_axis: bool = False):
+def make_mini_boxplot_fig(values, y_range: tuple[float|None , float|None] | None=None, figsize: tuple[int, int] = (2, 1), show_y_axis: bool = False):
     if not values:
         return ""
 
-    fig, ax = plt.subplots(figsize=(width + (0.3 if show_y_axis else 0), height))
+    fig, ax = plt.subplots(figsize=(figsize[0] + (0.3 if show_y_axis else 0), figsize[1]))
 
     ax.boxplot(values, vert=True, widths=0.6)
 
@@ -324,8 +324,7 @@ def make_mini_boxplot_fig(values, y_range=None, width=1.2, height=0.6, show_y_ax
 
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
 
-    return f'<img src="data:image/png;base64,{img_base64}" width="120" height="60"/>'
-
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 
 def make_grouped_barchart(input: dict[str, list[tuple[str, float]]], order: list[str] | None = None, figsize: tuple[int, int]= (6,3), show_y_label:bool = False):
     # Extract all names from the input data
@@ -370,7 +369,7 @@ def make_grouped_barchart(input: dict[str, list[tuple[str, float]]], order: list
 
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
 
-    return f'<img src="data:image/png;base64,{img_base64}" width="600" height="300"/>'
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 
 
 def make_grouped_frac_committee_barchart(frac_committee_dict: dict[str, list[tuple[int,Fraction]]],
@@ -432,7 +431,7 @@ def make_grouped_frac_committee_barchart(frac_committee_dict: dict[str, list[tup
 
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
 
-    return f'<img src="data:image/png;base64,{img_base64}" width="120" height="60"/>'
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 
 def make_frac_committee_compare_fig(
         frac_committee1: list[tuple[int,Fraction]],
@@ -459,16 +458,19 @@ def make_lottery_overlap_fig(lottery1: list[WeightedCandidateSet], lottery2: lis
     Create a bar chart showing committees from lottery1 ordered by PAV score, with bar heights representing overlap weights.
     """
 
-    all_committees = [comm1.candidateSet for comm1 in lottery1] + [comm2.candidateSet for comm2 in lottery2]
+    all_committees = [comm1.candidateSet for comm1 in lottery1]
+    for item in [comm2.candidateSet for comm2 in lottery2]:
+        if item not in all_committees:
+            all_committees.append(item)
 
     all_committees_with_score = []
     for comm in all_committees:
         all_committees_with_score.append((comm, thiele_score("pav", profile, comm)) )
-    sorted_committees = [str(comm) for comm, score in sorted(all_committees_with_score, key=lambda x: x[1] )]
+    sorted_committees = [str(comm) for comm, score in sorted(all_committees_with_score, key=lambda x: x[1], reverse=True)]
 
 
     bars = {"alg1": [(str(comm1.candidateSet), float(comm1.weight)) for comm1 in lottery1],
             "alg2": [(str(comm2.candidateSet), float(comm2.weight)) for comm2 in lottery2]}
 
 
-    return make_grouped_barchart(bars, sorted_committees)
+    return make_grouped_barchart(bars, sorted_committees, figsize)
