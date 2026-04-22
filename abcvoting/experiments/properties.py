@@ -85,12 +85,8 @@ def expected_PAV_score(result: list[WeightedCandidateSet], profile: Profile):
     
     if total_weight == 0:
         raise ValueError("Total weight of the result is 0, cannot calculate average comm size.")
-    PAVscore = sum(wc.weight * thiele_score("pav", profile, wc.candidateSet) for wc in result)
-    if isinstance(PAVscore, (Fraction, float)):
-        return Fraction(PAVscore / total_weight)
-    if PAVscore == 0:
-            return Fraction(0)
-    raise ValueError(f"PAVscore is of unknown type {PAVscore}")
+    PAVscore = sum(wc.weight * float(thiele_score("pav", profile, wc.candidateSet)) for wc in result)
+    return float(PAVscore / total_weight)
 
 
 

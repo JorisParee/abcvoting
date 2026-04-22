@@ -145,6 +145,8 @@ def generate_properties_datatable(
                         cell_result = display_expected_committee_size_average(results, alg, first, )
                     elif previous_prop == properties_enum.EXPECTED_PAV_SCORE:
                         cell_result = display_expected_pav_score_average(results, current_alg=alg, first=first)
+                    elif previous_prop == properties_enum.PRICEABILITY_FRACTION:
+                        cell_result = display_priceability_fraction_average(results, alg, first)
                     elif previous_prop == properties_enum.FRACTIONAL_L1_DISTANCE:
                         cell_result = display_fractional_ln_distance_average(n= previous_prop, propertylist=comparison_results[previous_prop], alg1=alg, alg2=previous_compare_alg, first=first)
                     elif previous_prop == properties_enum.FRACTIONAL_L2_DISTANCE:
@@ -205,10 +207,12 @@ def generate_properties_datatable(
                         cell_result = display_shannon_entropy(properties)
                     elif property == properties_enum.FRACTIONAL_COMMITTEE:
                         cell_result = display_fractional_committee(profiles[seeding_config_id],properties, first = first)
-                    elif previous_prop == properties_enum.EXPECTED_COMMITTEE_SIZE:
+                    elif property == properties_enum.EXPECTED_COMMITTEE_SIZE:
                         cell_result = display_expected_committee_size(properties )
-                    elif previous_prop == properties_enum.EXPECTED_PAV_SCORE:
+                    elif property == properties_enum.EXPECTED_PAV_SCORE:
                         cell_result = display_expected_pav_score(properties)
+                    elif property == properties_enum.PRICEABILITY_FRACTION:
+                        cell_result = display_priceability_fraction(properties)
 
                     elif property in comparison_properties:
                         save_at_property = property
@@ -256,34 +260,34 @@ def display_shannon_entropy(properties: ResultProperties):
 
 def display_shannon_average(properties_list: results_summary, current_alg: str, first: bool):
     return display_avg_float_value(properties_list=properties_list, current_alg=current_alg, first=first, 
-                                propgetter=lambda alg, prop: None if prop.shannon_entropy is None else float(prop.shannon_entropy), y_axis_min=0, y_axis_max=1)
+                                propgetter=lambda alg, prop: None if prop.shannon_entropy is None else float(prop.shannon_entropy), y_axis_min=float(0), y_axis_max=True)
 
 def display_EJR_fraction(properties: ResultProperties):
     return f"{float(properties.EJR_plus_fraction):.3f}" if properties.EJR_plus_fraction is not None else "-"
 
 def display_EJR_plus_fraction_average(properties_list: results_summary, current_alg: str, first: bool):
-    return display_avg_float_value(properties_list=properties_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.EJR_plus_fraction is None else float(prop.EJR_plus_fraction), y_axis_min=0, y_axis_max=1)
+    return display_avg_float_value(properties_list=properties_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.EJR_plus_fraction is None else float(prop.EJR_plus_fraction), y_axis_min=float(0), y_axis_max=float(1))
     
 
 def display_priceability_fraction(properties: ResultProperties):
     return f"{float(properties.priceable_fraction):.3f}" if properties.priceable_fraction is not None else "-"
 
 def display_priceability_fraction_average(properties_list: results_summary, current_alg: str, first: bool):
-    return display_avg_float_value(properties_list=properties_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.priceable_fraction is None else float(prop.priceable_fraction), y_axis_min=0, y_axis_max=1)
+    return display_avg_float_value(properties_list=properties_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.priceable_fraction is None else float(prop.priceable_fraction), y_axis_min=float(0), y_axis_max=float(1))
 
 
 def display_expected_pav_score(properties: ResultProperties):
     return f"{float(properties.expected_PAV):.3f}" if properties.expected_PAV is not None else "-"
 
 def display_expected_pav_score_average(properteis_list: results_summary, current_alg:str, first:bool):
-    return display_avg_float_value(properties_list=properteis_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.expected_PAV is None else float(prop.expected_PAV), y_axis_min= 0, y_axis_max=True)
+    return display_avg_float_value(properties_list=properteis_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.expected_PAV is None else float(prop.expected_PAV), y_axis_min= float(0), y_axis_max=True)
 
 def display_expected_committee_size(properties: ResultProperties):
     return f"{float(properties.expected_comm_size):.3f}" if properties.expected_comm_size is not None else "-"
 
 def display_expected_committee_size_average(result: results_summary, current_alg: str, first: bool):
     return display_avg_float_value(properties_list=result, current_alg=current_alg, first=first, 
-                                propgetter=lambda res, prop: None if prop.expected_comm_size is None else float(prop.expected_comm_size), y_axis_min= 0, y_axis_max=True)
+                                propgetter=lambda res, prop: None if prop.expected_comm_size is None else float(prop.expected_comm_size), y_axis_min= float(0), y_axis_max=True)
 
 
 def display_avg_float_value(properties_list: results_summary, current_alg: str, first:bool, propgetter: Callable[[AlgorithmResult, ResultProperties], float | None], y_axis_min: float | bool, y_axis_max: float | bool ):
@@ -357,7 +361,7 @@ def display_fractional_committee_overlap(properties1: ResultProperties, properti
     overlap = fractional_committee_overlap_share(properties1.ordered_fractional_committee, properties2.ordered_fractional_committee)
     consented_overlap = fractional_committee_shared_candidates_share(properties1.ordered_fractional_committee, properties2.ordered_fractional_committee)
     own_unique_share = fractional_committee_own_unique_share(properties1.ordered_fractional_committee, properties2.ordered_fractional_committee)
-    table = f'<table style="border-collapse: collapse;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{consented_overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{own_unique_share:.3f}</td></tr></table>'
+    table = f'<table style="border-collapse: collapse; margin-left: auto"><tr><td style="padding: 0 4px;">Overlap:</td><td>{overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{consented_overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{own_unique_share:.3f}</td></tr></table>'
     if plot and profile:
         order = profileCandidateApprovalOrder(profile)
         plot_html = make_frac_committee_compare_fig(properties1.ordered_fractional_committee, properties2.ordered_fractional_committee, candidate_order=order)
@@ -375,7 +379,7 @@ def display_fractional_committee_overlap_average(propertylist: dict[str, dict[st
             avgs[i] = f"{sum(values)/len(values):.3f}"
             plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first)
     
-    return f'<table style="border-collapse: collapse; margin-left:auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
+    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
 
 
 
@@ -385,7 +389,7 @@ def display_lottery_overlap(result1: AlgorithmResult, result2: AlgorithmResult |
     overlap = lottery_overlap_share(result1.lottery, result2.lottery)
     shared_candidates = lottery_shared_candidates_share(result1.lottery, result2.lottery)
     own_unique = lottery_own_unique_share(result1.lottery, result2.lottery)
-    table = f'<table style="border-collapse: collapse; margin-left:atuo;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{shared_candidates:.3f}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{own_unique:.3f}</td></tr></table>'
+    table = f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{shared_candidates:.3f}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{own_unique:.3f}</td></tr></table>'
     if plot and profile:
         plot_html = make_lottery_overlap_fig(result1.lottery, result2.lottery, profile)
         return (f"{table}<br>{plot_html}", (overlap, shared_candidates, own_unique))
@@ -403,7 +407,7 @@ def display_lottery_overlap_average(propertylist: dict[str, dict[str, list]], al
             avgs[i] = f"{sum(values)/len(values):.3f}"
             plots[i] = make_mini_boxplot_fig(values, y_range=(0, 1), show_y_axis=first)
     
-    return f'<table style="border-collapse: collapse;margin-left:auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
+    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
 
 
 

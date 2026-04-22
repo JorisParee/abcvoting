@@ -78,7 +78,7 @@ class ResultPropertiesRecord(TypedDict, total=False):
     EJR_plus_fraction: Fraction
     priceable_fraction: Fraction
     shannon_entropy: float
-    expected_PAV: Fraction
+    expected_PAV: float
     expected_comm_size: Fraction
 
 
@@ -157,7 +157,7 @@ class ResultProperties:
     EJR_plus_fraction: Optional[Fraction] = None
     priceable_fraction: Optional[Fraction] = None
     shannon_entropy: Optional[float] = None
-    expected_PAV: Optional[Fraction] = None
+    expected_PAV: Optional[float] = None
     expected_comm_size: Optional[Fraction] = None
     extra: dict = field(default_factory=dict)  # For extensibility
 
@@ -691,7 +691,7 @@ def gen_result_properties_and_save(
         filename=filename,
     )
 
-    fractional_committee_val = fractionalCommittee(profile, result)
+    #fractional_committee_val = fractionalCommittee(profile, result)
     ordered_fractional_committee_val = orderd_fractional_committee(profile, result)
 
     EJR_plus_fraction_value = EJRplus_fraction(result, profile)
