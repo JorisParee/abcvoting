@@ -19,6 +19,7 @@ MAX_NUM_OF_COMMITTEES_DEFAULT : None or int
     in `compute_*` functions.
 """
 
+import decimal
 from enum import Enum
 import functools
 import itertools
@@ -376,49 +377,101 @@ class Rule:
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_SEQUENTIAL_RULES
         elif rule_id.startswith("randomized-softmax"):
             self.is_randomized = True
-            if rule_id == "randomized-softmax-equal-shares":
+            if rule_id.startswith("randomized-softmax-equal-shares"):
                 self.shortname = "softmax-MES"
                 self.longname = "Softmax Method of Equal Shares"
-                self.compute_fct = compute_softmax_equal_shares
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exhaustive_possible = True
+                options = rule_id[len("randomized-softmax-equal-shares"):].split("_")
+                _compute_fct = compute_softmax_equal_shares
+                if "uniform-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.uniform)
+                    options.remove("uniform-sampling")
+                elif "softmax-gl-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_generalized_gl)
+                    options.remove("softmax-gl-sampling")
+                elif "softmax-g-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_gjcr_like_g)
+                    options.remove("softmax-g-sampling")
+                
+                if  any(len(option) > 0 for option in options): 
+                    raise ValueError(f"options passed in rule_id string that are not used, {options}")
+                self.compute_fct = _compute_fct
+                
             elif rule_id.startswith("randomized-softmax-sequential-phragmen"):
                 self.shortname = "softmax-seq-phragmen"
                 self.longname = "Softmax Sequential Phragmén"
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exhaustive_possible = True
-                options = rule_id[len("randomized-softmax-sequential-phragmen"):]
+                options = rule_id[len("randomized-softmax-sequential-phragmen"):].split("_")
                 _compute_fct = compute_softmax_seq_phragmen
                 if "free-small-committee" in options:
                     _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.onlyKN )
+                    options.remove("free-small-committee")
                 elif "free-full-committee" in options:
                     _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.KNandK )
+                    options.remove("free-full-committee")
                 elif "leveled-small-committee" in options:
                     _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.LNtillKN )
+                    options.remove("leveled-small-committee")
                 elif "leveled-full-committee" in options:
                     _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.LNtillKNandK )
+                    options.remove("leveled-full-committee")
                 
                 if "phragmen-like-load" in options:
                     _compute_fct = functools.partial(_compute_fct, load_distribution_option = LoadDistributionOption.cumulative_distribution)
+                    options.remove("phragmen-like-load")
                 elif "mes-like-to-level-load" in options:
                     _compute_fct = functools.partial(_compute_fct, load_distribution_option = LoadDistributionOption.individual_distribution_level)
+                    options.remove("mes-like-to-level-load")
                 elif "mes-like-to-global-load" in options:
                     _compute_fct = functools.partial(_compute_fct, load_distribution_option = LoadDistributionOption.individual_distribution_load)
+                    options.remove("mes-like-to-global-load")
                 
                 if "priceablitiy-limitation" in options:
                     _compute_fct = functools.partial(_compute_fct, priceability_limitation = True)
+                    options.remove("priceablitiy-limitation")
+
+                if "uniform-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.uniform)
+                    options.remove("uniform-sampling")
+                elif "softmax-gl-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_generalized_gl)
+                    options.remove("softmax-gl-sampling")
+                elif "softmax-g-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_gjcr_like_g)
+                    options.remove("softmax-g-sampling")
                     
+                if any(len(option) > 0 for option in options): 
+                    raise ValueError(f"options passed in rule_id string that are not used, {options}")
                 self.compute_fct = _compute_fct
             
-            elif rule_id == "randomized-softmax-gjcr":
+            elif rule_id.startswith("randomized-softmax-gjcr"):
                 self.shortname = "softmax-GJCR"
                 self.longname = "Softmax Generalized Justified Representation"
-                self.compute_fct = compute_softmax_gjcr
                 self.algorithms = ("standard",)
                 self.resolute_values = self._RESOLUTE_VALUES_FOR_RANDOMIZED_RULES
                 self.exhaustive_possible = True
+                options = rule_id[len("randomized-softmax-gjcr"):].split("_")
+                _compute_fct = compute_softmax_gjcr
+                if "uniform-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.uniform)
+                    options.remove("uniform-sampling")
+                elif "softmax-gl-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_generalized_gl)
+                    options.remove("softmax-gl-sampling")
+                elif "softmax-g-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_gjcr_like_g)
+                    options.remove("softmax-g-sampling")
+                elif "gjcr-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = None)
+                    options.remove("gjcr-sampling")
+                
+                if  any(len(option) > 0 for option in options): 
+                    raise ValueError(f"options passed in rule_id string that are not used, {options}")
+                self.compute_fct = _compute_fct
             else:
                 raise UnknownRuleIDError(rule_id=rule_id)
         else:
@@ -4808,12 +4861,14 @@ class UpdateSignal(Enum):
     RETURN_COMMITTEE = "return_committee"
     FAIL = "fail"
 
-class OddsFunctions(Enum):
-    property = "property"
-    reverse_property = "reverse-property"
+
+class SamplingDistribution(Enum):
+    gjcr_like_g = "gjcr-like-g"
+    reversed_gjcr_like_g = "reversed-gjcr-like-g"
+    generalized_gl = "generalized-gl"
+    reversed_generalized_gl = "reversed-generalized-gl"
     uniform = "uniform"
-    exponential = "exponential"
-    reverse_exponential = "reverse-exponential"
+    direct_property = "direct_property"
 
 _sentinal = object()
 
@@ -4841,65 +4896,52 @@ def softmax_branching_algorithm(
         start_committee: CandidateSet = CandidateSet(),
 
         #Function that can be used to define how the values for candidates get transformed to their probability
-        odds_function: Callable[[Fraction, Fraction, int], Fraction] | OddsFunctions = lambda x, _, __: x,
+        odds_function: Callable[[Fraction, Fraction, int], Fraction] | SamplingDistribution = SamplingDistribution.uniform,
 
         denominator_digits: int | None | object = _sentinal
 
 ) -> list[WeightedCandidateSet]:
     if total_sample_size is not None and sample_function is None:
         raise ValueError("If sample_size is not None, sample_function must be provided.")
-
-    exhoustive_branching = (total_sample_size == None)
-
+    
     if isinstance(denominator_digits, object):
         denominator_digits = WeightedCandidateSet.default_max_denominator_digits
 
 
-    def proportional_distribution(values: list[Fraction]) -> list[Fraction]:
+    n: Fraction = Fraction(sum(v.weight for v in profile))
+    e_frac = misc.rounded_fraction(Fraction(math.e), denominator_digits)
+    decimal.getcontext().prec = (denominator_digits + 1) if denominator_digits is not None else 100
+
+    exhoustive_branching = (total_sample_size == None)
+
+
+    def probability_from_valuations(values: list[Fraction]) -> list[Fraction]:
         if len(values) == 0:
             return []
         total = sum(values)
         if total == 0:
             ValueError("total probability 0 is impossible")
-        return [prob/total for prob in values]
-
-    def uniform_distribution(values: list[Fraction]) -> list[Fraction]:
-        n = len(values)
-        if n == 0:
-            return []
-        weight = Fraction(1, n)
-        return [weight for _ in values]
-
-    def exponential_distribution(values: list[Fraction]) -> list[Fraction]:
-        #softmax transformation
-        exp_probs = [Fraction(2 ** p.numerator, p.denominator) for p in values]  # use base 2 to avoid too large numbers
-        return proportional_distribution(exp_probs)
+        return [Fraction(prob/total) for prob in values]
     
 
     if callable(odds_function):
-        transform_probabilities_function = lambda values, level, iteration: proportional_distribution([odds_function(p, level, iteration) for p in values])
-    elif isinstance(odds_function, OddsFunctions):
-        transform_probabilities_enum = odds_function.value
-        reverse = False
-        if transform_probabilities_enum.startswith("reverse-"):
-            reverse = True
-            transform_probabilities_enum = transform_probabilities_enum[len("reverse-") :]
-
-        if transform_probabilities_enum == "property":
-            transform_probabilities_function = lambda values, _, __: proportional_distribution(values)
-        elif transform_probabilities_enum == "uniform":
-            transform_probabilities_function = lambda values, _, __: uniform_distribution(values)
-        elif transform_probabilities_enum == "exponential":
-            transform_probabilities_function = lambda values, _, __: exponential_distribution(values)
-        else:
-            raise ValueError("odds_function is undefined function: ", odds_function)
-        if reverse:
-            _base_transform = transform_probabilities_function
-            transform_probabilities_function = lambda values, level, iteration: _base_transform(
-                [0 if v.numerator == 0 else Fraction(v.denominator, v.numerator) for v in values], 
-                level, iteration)
-    else:
-        raise ValueError("transform_probabilities is neither a function, nor a valid enum.")
+        transform_probabilities_function: Callable[[list[Fraction], Fraction, int], list[Fraction]] = lambda values, level, iteration: [odds_function(p, level, iteration) for p in values]
+    elif isinstance(odds_function, SamplingDistribution):
+        transform_probabilities_enum: SamplingDistribution = odds_function
+        if transform_probabilities_enum == SamplingDistribution.uniform:
+            transform_probabilities_function = lambda values, _, __: [Fraction(1) for x in values]
+        elif transform_probabilities_enum == SamplingDistribution.gjcr_like_g:
+            a = decimal.Decimal(((committeesize * ( committeesize + 1))/(n))*math.log(n * 1))
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** ((decimal.Decimal(x.numerator)/decimal.Decimal(x.denominator)) * a )) for x in values]
+        elif transform_probabilities_enum == SamplingDistribution.reversed_gjcr_like_g:
+            a = decimal.Decimal(((committeesize * ( committeesize + 1))/n)*math.log(n * 1))
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** decimal.Decimal((decimal.Decimal(x.denominator)/decimal.Decimal(x.numerator)) * a)) for x in values]
+        elif transform_probabilities_enum == SamplingDistribution.generalized_gl:
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** ((decimal.Decimal(x.numerator)/ decimal.Decimal(x.denominator)) * committeesize * (decimal.Decimal(level.denominator)/decimal.Decimal(level.numerator)) * decimal.Decimal(math.log(n)))) for x in values]
+        elif transform_probabilities_enum == SamplingDistribution.reversed_generalized_gl:
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** ((decimal.Decimal(x.denominator)/ decimal.Decimal(x.numerator)) * committeesize * (decimal.Decimal(level.numerator)/decimal.Decimal(level.denominator)) * decimal.Decimal(math.log(n)))) for x in values]
+        elif transform_probabilities_enum == SamplingDistribution.direct_property:
+            transform_probabilities_function = lambda values, level, iteration: values
 
 
     # Replace the list-based queue with a deque + dicts for O(1) lookups and accumulation.
@@ -5040,12 +5082,12 @@ def softmax_branching_algorithm(
 
 
         candidates: list[Candidate] = [item[0] for item in selection_probabilities]
-        weights: list[Fraction] = [item[1] for item in selection_probabilities]
-        weights = transform_probabilities_function(weights, levels[iteration], iteration)
+        valuations: list[Fraction] = [item[1] for item in selection_probabilities]
+        probabilities = probability_from_valuations(transform_probabilities_function(valuations, levels[iteration], iteration))
 
         choices: list[tuple[Candidate, Fraction | int, Fraction]] = []
         
-        branching_values = [w * exact for w in weights]
+        branching_values = [w * exact for w in probabilities]
 
         if exhoustive_branching:
             exhaustive_choices: list[tuple[Candidate, Fraction | int, Fraction]] = [(c, w,  w) for (c, w) in zip(candidates, branching_values)]
@@ -5053,7 +5095,7 @@ def softmax_branching_algorithm(
         elif sample_function is None:
             raise ValueError("If not exhaustive, randomization_function must be provided.")
         elif isinstance(num_samples, int):
-            choiceslist: list[tuple[Candidate, int]] = sample_function(candidates, weights, num_samples)
+            choiceslist: list[tuple[Candidate, int]] = sample_function(candidates, probabilities, num_samples)
             sampled_choices: list[tuple[Candidate, int | Fraction, Fraction]] = [(sample[0], sample[1], w) for (sample, w) in zip(choiceslist, branching_values) if sample[1] > 0]
             choices = sampled_choices
         else:
@@ -5092,6 +5134,7 @@ def compute_softmax_equal_shares(
         randomziation_seed = None,
         exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
+        sampling_distribution: SamplingDistribution = SamplingDistribution.reversed_gjcr_like_g
         ) -> CandidateSet | list[WeightedCandidateSet]:
     """
     Computes the Softmax Method of Equal Shares.
@@ -5124,6 +5167,7 @@ def compute_softmax_equal_shares(
         randomization_method=randomization_method,
         randomziation_seed=randomziation_seed,
         sample_size=sample_size,
+        sampling_distribution=sampling_distribution
     )
 
 
@@ -5137,6 +5181,7 @@ def _softmax_equal_shares_algorithm(
         randomization_method,
         randomziation_seed,
         sample_size,
+        sampling_distribution,
 ) ->  CandidateSet | list[WeightedCandidateSet]:
     start_budgets: BudgetSituation = {vi: Fraction(1) for vi, voter in enumerate(profile)}
     start_committee = CandidateSet()
@@ -5221,7 +5266,7 @@ def _softmax_equal_shares_algorithm(
             softmax_branching_algorithm,
             candidate_values_calculator = _calculate_rhos,
             update_situation = _update_budgets,
-            odds_function = OddsFunctions.reverse_exponential
+            odds_function = sampling_distribution,
         )
 
     if algorithm == "standard":
@@ -5256,6 +5301,8 @@ class LoadDistributionOption(Enum):
     individual_distribution_load = "individual_till_load"
     individual_distribution_level = "individual_till_level"
 
+
+
 def compute_softmax_seq_phragmen(
         profile,
         committeesize,
@@ -5268,6 +5315,7 @@ def compute_softmax_seq_phragmen(
         level_option: LevelOption = LevelOption.LNtillKNandK,
         load_distribution_option: LoadDistributionOption = LoadDistributionOption.cumulative_distribution,
         priceability_limitation: bool = False,
+        sampling_distribution: SamplingDistribution = SamplingDistribution.reversed_gjcr_like_g
         ) -> list[WeightedCandidateSet] | CandidateSet:
     """
     Computes the Softmax Sequental Phragmen.
@@ -5303,6 +5351,7 @@ def compute_softmax_seq_phragmen(
         level_option=level_option,
         load_distribution_option=load_distribution_option,
         priceability_limitation=priceability_limitation,
+        sampling_distribution=sampling_distribution
     )
 
 
@@ -5319,6 +5368,7 @@ def _softmax_seq_phragmen(
         level_option: LevelOption,
         load_distribution_option: LoadDistributionOption,
         priceability_limitation: bool,
+        sampling_distribution: SamplingDistribution
 )-> list[WeightedCandidateSet] | CandidateSet:
 
     n = sum(voter.weight for voter in profile)
@@ -5458,7 +5508,7 @@ def _softmax_seq_phragmen(
             softmax_branching_algorithm,
             candidate_values_calculator = _calculate_inducedLoads,
             update_situation = _update_loads,
-            odds_function= OddsFunctions.reverse_property
+            odds_function= sampling_distribution
         )
 
     if algorithm == "standard":
@@ -5493,6 +5543,7 @@ def compute_softmax_gjcr(
         randomziation_seed = None,
         exhaustive = False,
         max_num_of_committees=MAX_NUM_OF_COMMITTEES_RANDOMIZED_DEFAULT,
+        sampling_distribution:SamplingDistribution | None = None
         ) -> list[WeightedCandidateSet] | CandidateSet:
     """
     Computes the Softmax Greedy Justified Candidate Rule.
@@ -5526,6 +5577,7 @@ def compute_softmax_gjcr(
         randomization_method=randomization_method,
         randomziation_seed=randomziation_seed,
         sample_size=sample_size,
+        sampling_distribution=sampling_distribution
     )
 
 
@@ -5538,6 +5590,7 @@ def _softmax_gjcr(
         randomization_method,
         randomziation_seed,
         sample_size,
+        sampling_distribution: SamplingDistribution | None
 )-> list[WeightedCandidateSet] | CandidateSet:
     
     n = sum(voter.weight for voter in profile)
@@ -5559,9 +5612,11 @@ def _softmax_gjcr(
 
         return ncl
     
-    def _gl(level, ncl) -> Fraction:
-        a = ((committeesize * (committeesize + 1)) / (n * level)) * math.log(n * 1)
+    def _gl(l, ncl) -> Fraction:
+        a = ((committeesize * (committeesize + 1)) / (n * l)) * math.log(n * 1)
         return Fraction(math.e**(a*ncl))
+
+
 
     def _calculate_values(
             gjcr_situation: Gjcr_situation,
@@ -5569,25 +5624,25 @@ def _softmax_gjcr(
             iteration: int,
             candidates: list[Candidate]
             ) -> list[tuple[Candidate, Fraction]]:
-        level_index = iteration
 
         #calculate the probabilities for each candidate based on their ncl and the slack level level
         available_candidates = [cand for cand in candidates]
-        candidates_sample_glncl: list[tuple[Candidate, Fraction]] = []
-        for next_cand in available_candidates:
-            ncl = _calculate_ncl(gjcr_situation=gjcr_situation,
-                                 level=level, 
-                                 cand=next_cand)
-            if ncl > level:
-                candidates_sample_glncl.append((next_cand, _gl(committeesize - level_index, ncl)))
+        candidates_sample_ncl: list[tuple[Candidate, Fraction]] = [(next_cand, Fraction(_calculate_ncl(gjcr_situation=gjcr_situation, level=level, cand=next_cand))) for next_cand in available_candidates]
+        filter(lambda x: x[1] > level, candidates_sample_ncl)
 
-        # add dummy candidate if total odds are to low
-        total_probability = sum(sample[1] for sample in candidates_sample_glncl)
-        min_probability = _gl(committeesize - level_index, Fraction(n * (committeesize - level_index), committeesize))
+        if sampling_distribution is not None:
+            return candidates_sample_ncl
+
+        #Calculate gl and add dummy candidate if total odds are to low
+
+        candidates_sample_gl: list[tuple[Candidate, Fraction]] = [(next_cand, Fraction(_gl(committeesize-iteration, ncl))) for next_cand, ncl in candidates_sample_ncl]
+
+        total_probability = sum(sample[1] for sample in candidates_sample_gl)
+        min_probability = _gl(l=committeesize - iteration, ncl=Fraction(n * (committeesize - iteration), committeesize))
         if total_probability < min_probability:
-            candidates_sample_glncl.append((-1, min_probability - total_probability))
+            candidates_sample_gl.append((-1, min_probability - total_probability))
         
-        return candidates_sample_glncl
+        return candidates_sample_gl
     
     def _update_gjcr_situation(
             gjcr_situation: Gjcr_situation, 
@@ -5615,7 +5670,7 @@ def _softmax_gjcr(
             softmax_branching_algorithm,
             candidate_values_calculator = _calculate_values,
             update_situation = _update_gjcr_situation,
-            odds_function= OddsFunctions.property
+            odds_function=sampling_distribution if sampling_distribution is not None else SamplingDistribution.direct_property
         )
     
     if algorithm == "standard":
