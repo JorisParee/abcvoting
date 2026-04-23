@@ -274,20 +274,30 @@ def normalized_swap_distance_KendallTau(profile: Profile,
 
 #Candidate corralations
 
-def pointwiseMutualInformation(candidate1: Candidate, candidat_2: Candidate, lottery: list[WeightedCandidateSet]):
+def pointwiseMutualInformation(candidate1: Candidate, candidate2: Candidate, lottery: list[WeightedCandidateSet]):
     lottery = normalizeLottery(lottery)
     P_ab = 0
     P_a = 0
     P_b = 0
     for comm in lottery:
         if candidate1 in comm.candidateSet:
-            p_a += comm.weight
-        if candidat_2 in comm.candidateSet:
-            p_b += comm.weight
-        if candidate1 in comm.candidateSet and candidat_2 in comm.candidateSet:
-            p_ab += comm.weight
+            P_a += comm.weight
+        if candidate2 in comm.candidateSet:
+            P_b += comm.weight
+        if candidate1 in comm.candidateSet and candidate2 in comm.candidateSet:
+            P_ab += comm.weight
 
+    if P_a == 0 or P_b == 0:
+        return float('nan')  # Cannot compute correlation if one candidate never appears
+    if P_ab == 0:
+        return -10.0  # Large negative value for perfect negative correlation
     return math.log2(P_ab / (P_a * P_b))
 
-def normalized_pointwiseMutualInformation(candidate1: Candidate, candidat_2: Candidate, lottery: list[WeightedCandidateSet]):
-    return pointwiseMutualInformation(candidate1=candidate1, candidat_2=candidat_2, lottery=lottery)/ shannon_entropy(lottery)
+def normalized_pointwiseMutualInformation(candidate1: Candidate, candidate2: Candidate, lottery: list[WeightedCandidateSet]):
+    pmi = pointwiseMutualInformation(candidate1=candidate1, candidate2=candidate2, lottery=lottery)
+    if math.isnan(pmi):
+        return float('nan')
+    shannon = shannon_entropy(lottery)
+    if shannon == 0:
+        return 0.0
+    return pmi / shannon_entropy(lottery)

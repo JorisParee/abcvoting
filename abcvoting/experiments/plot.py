@@ -1,9 +1,12 @@
 import math
+from typing import Callable
 
 from abcvoting.experiments.properties import normalizeLottery
 from abcvoting.preferences import Profile
-from abcvoting.randomized import WeightedCandidateSet
+from abcvoting.randomized import Candidate, WeightedCandidateSet
 import matplotlib.pyplot as plt
+import matplotlib.colors as mcolors
+import matplotlib.cm as mcm
 import numpy as np
 from fractions import Fraction
 import io
@@ -474,3 +477,83 @@ def make_lottery_overlap_fig(lottery1: list[WeightedCandidateSet], lottery2: lis
 
 
     return make_grouped_barchart(bars, sorted_committees, figsize)
+
+def make_correlation_heatmap_fig(lottery: list[WeightedCandidateSet],
+                                  correlation_index_function: Callable[[Candidate, Candidate, list[WeightedCandidateSet]], float],
+                                  profile: Profile,
+                                  candidate_order: list[int] | None = None,
+                                  show_y_label: bool = False,
+                                  figsize: tuple[int, int] = (3, 3)):
+    """
+    Makes a heatmap plot with candidates on both axes, showing the correlation index between each pair of candidates.
+    Uses a diverging color map where positive correlations are green and negative are red.
+    NaN values (impossible correlations) are shown in black.
+    """
+    # Determine candidate order
+    if candidate_order is not None:
+        candidates = candidate_order
+    else:
+        candidates = sorted(profile.candidates)
+    
+    # Compute correlation matrix
+    n = len(candidates)
+    correlation_matrix = np.full((n, n), np.nan, dtype=float)
+    
+    for i, cand1 in enumerate(candidates):
+        for j, cand2 in enumerate(candidates):
+            if i == j:
+                correlation_matrix[i, j] = 0  # No self-correlation
+            else:
+                corr = correlation_index_function(cand1, cand2, lottery)
+                correlation_matrix[i, j] = corr
+    
+    # Create masked array for NaN values
+    masked_matrix = np.ma.masked_invalid(correlation_matrix)
+    
+    # Create heatmap
+    fig, ax = plt.subplots(figsize=figsize)
+    
+    # Use a diverging colormap centered at 0
+    cmap = mcm.get_cmap('RdYlGn')
+    # Set bad values (NaN) to black
+    cmap.set_bad('black')
+    
+    # Calculate vmin/vmax from valid values
+    valid_data = masked_matrix.compressed()
+    if len(valid_data) > 0:
+        vmin = np.min(valid_data)
+        vmax = np.max(valid_data)
+        # Ensure 0 is included in the range for centering
+        vmin = min(vmin, -abs(vmax) if vmax > 0 else vmin)
+        vmax = max(vmax, abs(vmin) if vmin < 0 else vmax)
+    else:
+        vmin, vmax = -1, 1
+    
+    norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
+    
+    im = ax.imshow(masked_matrix, cmap=cmap, norm=norm, aspect='equal')
+    
+    # Set ticks and labels
+    ax.set_xticks(range(n))
+    ax.set_yticks(range(n))
+    ax.set_xticklabels([str(c) for c in candidates])
+    ax.set_yticklabels([str(c) for c in candidates])
+    
+    if show_y_label:
+        ax.set_ylabel('Candidates')
+        ax.set_xlabel('Candidates')
+    
+    # Add colorbar
+    cbar = plt.colorbar(im, ax=ax, shrink=0.8)
+    cbar.set_label('Correlation')
+    
+    plt.tight_layout()
+    
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'

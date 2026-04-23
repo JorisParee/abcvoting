@@ -3,9 +3,9 @@
 from enum import Enum
 from typing import Callable, Literal, cast
 
-from abcvoting.experiments.properties import averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction
+from abcvoting.experiments.properties import averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation
 from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties
-from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_mini_boxplot_fig, make_lottery_overlap_fig
+from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig
 from abcvoting.scores import thiele_score
 from abcvoting.misc import rounded_fraction
 from IPython.display import HTML, display
@@ -31,6 +31,8 @@ class properties_enum(Enum):
     FRACTIONAL_COMMITTEE_OVERLAP_PLOTTED = "fractional_committee_overlap_plotted"
     LOTTERY_OVERLAP = "lottery_overlap"
     LOTTERY_OVERLAP_PLOTTED = "lottery_overlap_plotted"
+    CORRELATION_HEATMAP_POINTWISE_MI = "correlation_heatmap_pointwise_mi"
+    CORRELATION_HEATMAP_NORMALIZED_POINTWISE_MI = "correlation_heatmap_normalized_pointwise_mi"
 
 comparison_properties: list[properties_enum] = [properties_enum.FRACTIONAL_L1_DISTANCE, 
                                                 properties_enum.FRACTIONAL_L2_DISTANCE, 
@@ -213,6 +215,10 @@ def generate_properties_datatable(
                         cell_result = display_expected_pav_score(properties)
                     elif property == properties_enum.PRICEABILITY_FRACTION:
                         cell_result = display_priceability_fraction(properties)
+                    elif property == properties_enum.CORRELATION_HEATMAP_POINTWISE_MI:
+                        cell_result = display_correlation_heatmap(res, profiles[seeding_config_id], pointwiseMutualInformation, first)
+                    elif property == properties_enum.CORRELATION_HEATMAP_NORMALIZED_POINTWISE_MI:
+                        cell_result = display_correlation_heatmap(res, profiles[seeding_config_id], normalized_pointwiseMutualInformation, first)
 
                     elif property in comparison_properties:
                         save_at_property = property
@@ -274,6 +280,13 @@ def display_priceability_fraction(properties: ResultProperties):
 
 def display_priceability_fraction_average(properties_list: results_summary, current_alg: str, first: bool):
     return display_avg_float_value(properties_list=properties_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.priceable_fraction is None else float(prop.priceable_fraction), y_axis_min=float(0), y_axis_max=float(1))
+
+
+def display_correlation_heatmap(result: AlgorithmResult, profile: Profile, correlation_func: Callable[[Candidate, Candidate, list[WeightedCandidateSet]], float], first: bool):
+    if result is None or result.lottery is None:
+        return "-"
+    order = profileCandidateApprovalOrder(profile)
+    return make_correlation_heatmap_fig(lottery=result.lottery, correlation_index_function=correlation_func, profile=profile, candidate_order=order, show_y_label=first)
 
 
 def display_expected_pav_score(properties: ResultProperties):
