@@ -483,6 +483,8 @@ def make_correlation_heatmap_fig(lottery: list[WeightedCandidateSet],
                                   profile: Profile,
                                   candidate_order: list[int] | None = None,
                                   show_y_label: bool = False,
+                                  color_range: tuple[float| None, float|None] = (None, None),
+                                  center: float | None = None,
                                   figsize: tuple[int, int] = (3, 3)):
     """
     Makes a heatmap plot with candidates on both axes, showing the correlation index between each pair of candidates.
@@ -529,7 +531,17 @@ def make_correlation_heatmap_fig(lottery: list[WeightedCandidateSet],
     else:
         vmin, vmax = -1, 1
     
-    norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
+
+    if center is not None:
+        if vmax < center:
+            vmax = center + 1
+        if vmin > center:
+            vmin = center - 1
+        norm = mcolors.TwoSlopeNorm(vmin=vmin if color_range[0] is None else color_range[0], 
+                                    vcenter=center, 
+                                    vmax=vmax if color_range[1] is None else color_range[1])
+    else:
+        norm = mcolors.Normalize(vmin=vmin if color_range[0] is None else color_range[0], vmax=vmax if color_range[1] is None else color_range[1])
     
     im = ax.imshow(masked_matrix, cmap=cmap, norm=norm, aspect='equal')
     
