@@ -22,6 +22,7 @@ from abcvoting.experiments.properties import (
     fractionalCommittee,
     orderd_fractional_committee,
     priceable_fraction,
+    profileLindahlEqualibrium,
     shannon_entropy,
 )
 from abcvoting.preferences import Profile, Voter
@@ -35,7 +36,7 @@ from abcvoting import misc
 DEFAULT_FILENAME = "experiment_results.json"
 DEFAULT_FOLDER= "experiments/experiment_data/"
 INPUT_SEEDINGS_KEY = "seedings"  # JSON key for seeded inputs
-ALGORITHM_RESULTS_KEY = "runs"  # JSON key for algorithm results
+ALGORITHM_RESULTS_KEY = "algorithm_runs"  # JSON key for algorithm results
 
 # ============================================================================
 # Type Definitions - TypedDict for JSON Serialization
@@ -82,7 +83,24 @@ class ResultPropertiesRecord(TypedDict, total=False):
     expected_comm_size: Fraction
 
 
+class FractionalCommitteeRecord(TypedDict):
+    """Serialized representation of a portioning-rule fractional committee."""
+
+    saved_at: str
+    committee_size: int
+    committee: list[tuple[Candidate, str]]
+
+
+class CommitteeSizeRecord(TypedDict, total=False):
+    """Bucket for a single committee size under a seeded input."""
+
+    committee_size: int
+    algorithm_runs: AlgorithmResultsDict
+    portioning_runs: dict[str, FractionalCommitteeRecord]
+
+
 AlgorithmResultsDict = dict[str, "AlgorithmResultRecord"]
+AlgorithmResultsByCommitteeSize = dict[str, CommitteeSizeRecord]
 InputSeedingsDict = dict[str, "InputSeedingRecord"]
 StoredExperimentData = dict[str, "ProfileConfigRecord"]
 
@@ -108,7 +126,7 @@ class InputSeedingRecord(TypedDict):
     profile_gen_seed: int
     profile: SerializedProfileRecord
     saved_at: str
-    runs: AlgorithmResultsDict
+    comm_size: AlgorithmResultsByCommitteeSize
 
 
 class ProfileConfigRecord(TypedDict):
@@ -179,6 +197,13 @@ class AlgorithmResult:
     properties: Optional[ResultProperties] = None
 
 
+class FractionalCommitteeResult:
+    """Serialized representation of a portioning-rule fractional committee."""
+
+    saved_at: str
+    committee_size: int
+    committee: list[tuple[Candidate, str]]
+
 # ============================================================================
 # Serialization / Deserialization Functions
 # ============================================================================
@@ -238,6 +263,20 @@ def deserialize_weighted_candidate_sets_list(
     return [deserialize_weighted_candidate_set(item) for item in data]
 
 
+def serialize_fractional_committee(
+    fractional_committee: list[tuple[Candidate, Fraction]],
+) -> list[tuple[Candidate, str]]:
+    """Convert a fractional committee to JSON-serializable form."""
+    return [(candidate, misc.safe_str(weight)) for candidate, weight in fractional_committee]
+
+
+def deserialize_fractional_committee(
+    data: list[tuple[Candidate, str]],
+) -> list[tuple[Candidate, Fraction]]:
+    """Convert a JSON-serialized fractional committee back to runtime form."""
+    return [(candidate, Fraction(weight)) for candidate, weight in data]
+
+
 def init_file(filename: str) -> None:
     """Initialize a file with an empty dict if it doesn't exist."""
     if not os.path.exists(DEFAULT_FOLDER+filename):
@@ -275,10 +314,43 @@ def _get_input_seeding(
     return profile_config[INPUT_SEEDINGS_KEY][input_seeding_id]
 
 
-def _get_algorithm_results(
+def _get_seeding_results(
     input_seeding: InputSeedingRecord,
+) -> AlgorithmResultsByCommitteeSize:
+    algorithm_results = input_seeding.setdefault("comm_size", {})
+
+    return algorithm_results
+
+def _get_comm_size_record(
+    input_seeding: InputSeedingRecord,
+    comm_size: int,
+) -> CommitteeSizeRecord:
+    return _get_seeding_results(input_seeding).setdefault(str(comm_size), {"committee_size": comm_size})
+
+
+def _get_algorithm_results_for_comm_size(
+    input_seeding: InputSeedingRecord,
+    comm_size: int,
 ) -> AlgorithmResultsDict:
-    return input_seeding.setdefault(ALGORITHM_RESULTS_KEY, {})
+    return _get_comm_size_record(input_seeding, comm_size).setdefault("algorithm_runs", {})
+
+
+def _get_fractional_committees_for_comm_size(
+    input_seeding: InputSeedingRecord,
+    comm_size: int,
+) -> dict[str, FractionalCommitteeRecord]:
+    return _get_comm_size_record(input_seeding, comm_size).setdefault("portioning_runs", {})
+
+
+def _find_algorithm_result_record(
+    algorithm_results_by_size: AlgorithmResultsByCommitteeSize,
+    algorithm_result_id: str,
+) -> tuple[str, AlgorithmResultRecord]:
+    for comm_size_key, comm_size_record in algorithm_results_by_size.items():
+        algorithms = comm_size_record.get("algorithm_runs", {})
+        if algorithm_result_id in algorithms:
+            return comm_size_key, algorithms[algorithm_result_id]
+    raise KeyError(algorithm_result_id)
 
 def _get_algorithm_result(
     algorithm_results: AlgorithmResultsDict,
@@ -413,7 +485,7 @@ def save_input(
         "profile_gen_seed": profile_gen_seed,
         "profile": serialize_profile(input),
         "saved_at": datetime.now().isoformat(),
-        "runs": {},
+        "comm_size": {},
     }
 
     init_file(filename)
@@ -602,7 +674,7 @@ def save_result(
     Save an algorithm result to file.
     
     Args:
-        result: List of WeightedCandidateSet from algorithm
+        result: List of WeightedCandidateSet from an algorithm
         algorithm_seed: Seed used by algorithm
         algorithm_name: Name of algorithm
         comm_size: Committee size
@@ -612,7 +684,7 @@ def save_result(
         filename: File to save to
         
     Returns:
-        algorithm_result_id or None if save failed
+        algorithm_result_id
     """
 
     algorithm_result_id = (
@@ -641,7 +713,7 @@ def save_result(
     except KeyError as exc:
         raise ValueError(f"Saving result failed because of missing metadata: {exc}")
 
-    algorithm_results = _get_algorithm_results(input_seeding)
+    algorithm_results = _get_algorithm_results_for_comm_size(input_seeding, comm_size)
     if algorithm_result_id in algorithm_results:
         print(
             f"Result with id '{algorithm_result_id}' already exists "
@@ -651,6 +723,63 @@ def save_result(
     algorithm_results[algorithm_result_id] = result_record
     save_to_file(filename, data)
     return algorithm_result_id
+
+def gen_protioning_rules_and_save(
+    profile_config_id: str,
+    input_seeding_id: str,
+    comm_size: int,
+    filename: str = DEFAULT_FILENAME,):
+
+    profile: Profile = load_profile(
+        profile_config_id=profile_config_id,
+        input_seeding_id=input_seeding_id,
+        filename=filename,
+    )
+
+    lindahl_committee = profileLindahlEqualibrium(
+                profile,
+                comm_size
+            )
+    
+    save_portioning_rule_fractional_committee(
+                profile_config_id=profile_config_id,
+                input_seeding_id=input_seeding_id,
+                comm_size=comm_size,
+                rule_name="lindahl_equilibrium",
+                fractional_committee=lindahl_committee,
+                filename=filename,
+            )
+
+def save_portioning_rule_fractional_committee(
+    profile_config_id: str,
+    input_seeding_id: str,
+    comm_size: int,
+    rule_name: str,
+    fractional_committee: list[tuple[Candidate, Fraction]],
+    filename: str = DEFAULT_FILENAME,
+) -> str:
+    """Save a fractional committee produced by a portioning rule under a committee size bucket."""
+    fractional_committee_id = rule_name
+
+    fractional_committee_record: FractionalCommitteeRecord = {
+        "saved_at": datetime.now().isoformat(),
+        "committee_size": comm_size,
+        "committee": serialize_fractional_committee(fractional_committee),
+    }
+
+    init_file(filename)
+    data = load_file(filename)
+
+    try:
+        profile_config = _get_profile_config(data, profile_config_id)
+        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
+    except KeyError as exc:
+        raise ValueError(f"Saving fractional committee failed because of missing metadata: {exc}")
+
+    fractional_committees = _get_fractional_committees_for_comm_size(input_seeding, comm_size)
+    fractional_committees[fractional_committee_id] = fractional_committee_record
+    save_to_file(filename, data)
+    return fractional_committee_id
 
 
 #--------------------------------------------------
@@ -684,21 +813,19 @@ def gen_result_properties_and_save(
         input_seeding_id=input_seeding_id,
         filename=filename,
     )
-    result = load_result_lottery(
+    result = load_result(
         profile_config_id=profile_config_id,
         input_seeding_id=input_seeding_id,
         algorithm_result_id=algorithm_result_id,
         filename=filename,
     )
 
-    #fractional_committee_val = fractionalCommittee(profile, result)
-    ordered_fractional_committee_val = orderd_fractional_committee(profile, result)
-
-    EJR_plus_fraction_value = EJRplus_fraction(result, profile)
-    priceable_fraction_value = priceable_fraction(result, profile)
-    shannon_entropy_value = shannon_entropy(result)
-    expected_PAV = expected_PAV_score(result=result, profile=profile)
-    expected_committee_size = averager_committee_size(result=result)
+    ordered_fractional_committee_val = orderd_fractional_committee(profile, result.lottery)
+    EJR_plus_fraction_value = EJRplus_fraction(result.lottery, profile)
+    priceable_fraction_value = priceable_fraction(result.lottery, profile)
+    shannon_entropy_value = shannon_entropy(result.lottery)
+    expected_PAV = expected_PAV_score(result=result.lottery, profile=profile)
+    expected_committee_size = averager_committee_size(result=result.lottery)
 
     result_properties: ResultPropertiesRecord = {
         "saved_at": datetime.now().isoformat(),
@@ -745,14 +872,15 @@ def save_result_properties(
     try:
         profile_config = _get_profile_config(data, profile_config_id)
         input_seeding = _get_input_seeding(profile_config, input_seeding_id)
-        algorithm_results = _get_algorithm_results(input_seeding)
-        algorithm_result = algorithm_results[algorithm_result_id]
+        algorithm_results = _get_seeding_results(input_seeding)
+        _, algorithm_result = _find_algorithm_result_record(algorithm_results, algorithm_result_id)
     except KeyError as exc:
         raise ValueError(f"Saving result properties failed because of missing metadata: {exc}")
 
     algorithm_result["properties"] = result_properties
     save_to_file(filename, data)
     return
+
 
 
 
@@ -824,7 +952,7 @@ def load_result(
     filename: str = DEFAULT_FILENAME,
 ) -> AlgorithmResult:
     """
-    Load a result (metadata and lottery) from the file.
+    Load a result (metadata, lottery, and optional fractional committee) from the file.
     
     Args:
         profile_config_id: Profile configuration ID
@@ -839,8 +967,8 @@ def load_result(
     try:
         profile_config = _get_profile_config(data, profile_config_id)
         input_seeding = _get_input_seeding(profile_config, input_seeding_id)
-        algorithm_results = _get_algorithm_results(input_seeding)
-        algorithm_result = _get_algorithm_result(algorithm_results, algorithm_result_id)
+        algorithm_results = _get_seeding_results(input_seeding)
+        _, algorithm_result = _find_algorithm_result_record(algorithm_results, algorithm_result_id)
     except KeyError as exc:
         raise ValueError(
             f"Failed to load result '{profile_config_id}/{input_seeding_id}/"
@@ -848,6 +976,11 @@ def load_result(
         )
     
     metadata_record = algorithm_result["metadata"]
+
+    lottery = []
+    if "lottery" in algorithm_result:
+        lottery = deserialize_weighted_candidate_sets_list(algorithm_result["lottery"])
+
     return AlgorithmResult(
         metadata=AlgorithmResultMetadata(
             algorithm_seed=metadata_record["algorithm_seed"],
@@ -855,9 +988,32 @@ def load_result(
             committee_size=metadata_record["committee_size"],
             exhaustive=metadata_record["exhaustive"],
         ),
-        lottery=deserialize_weighted_candidate_sets_list(algorithm_result["lottery"]),
+        lottery=lottery,
         properties=None,
     )
+
+
+def load_portioning_rule_fractional_committee(
+    profile_config_id: str,
+    input_seeding_id: str,
+    comm_size: int,
+    rule_name: str,
+    filename: str = DEFAULT_FILENAME,
+) -> list[tuple[Candidate, Fraction]]:
+    """Load a fractional committee generated by a portioning rule."""
+    data = load_file(filename)
+    try:
+        profile_config = _get_profile_config(data, profile_config_id)
+        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
+        fractional_committees = _get_fractional_committees_for_comm_size(input_seeding, comm_size)
+        committee_record = fractional_committees[rule_name]
+    except KeyError as exc:
+        raise ValueError(
+            f"Failed to load fractional committee '{profile_config_id}/{input_seeding_id}/"
+            f"{comm_size}/{rule_name}' from '{filename}': {exc}"
+        )
+
+    return deserialize_fractional_committee(committee_record["committee"])
 
 
 def load_result_lottery(
@@ -867,7 +1023,7 @@ def load_result_lottery(
     filename: str = DEFAULT_FILENAME,
 ) -> list[WeightedCandidateSet]:
     """
-    Load a result (list of WeightedCandidateSet) from the file.
+    Load a result lottery from the file.
     
     Args:
         profile_config_id: Profile configuration ID
@@ -878,13 +1034,22 @@ def load_result_lottery(
     Returns:
         List of WeightedCandidateSet objects
     """
-    
-    return load_result(
-        profile_config_id=profile_config_id,
-        input_seeding_id=input_seeding_id,
-        algorithm_result_id=algorithm_result_id,
-        filename=filename
-    ).lottery
+    data = load_file(filename)
+    try:
+        profile_config = _get_profile_config(data, profile_config_id)
+        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
+        algorithm_results = _get_seeding_results(input_seeding)
+        _, algorithm_result = _find_algorithm_result_record(algorithm_results, algorithm_result_id)
+    except KeyError as exc:
+        raise ValueError(
+            f"Failed to load result lottery '{profile_config_id}/{input_seeding_id}/"
+            f"{algorithm_result_id}' from '{filename}': {exc}"
+        )
+    if "lottery" not in algorithm_result:
+        raise ValueError(
+            f"Algorithm result '{algorithm_result_id}' does not contain a lottery."
+        )
+    return deserialize_weighted_candidate_sets_list(algorithm_result["lottery"])
 
 
 
@@ -907,18 +1072,18 @@ def load_result_with_properties(
         Tuple of (AlgorithmResult, properties dict or None)
     """
 
+    result = load_result(
+        profile_config_id=profile_config_id,
+        input_seeding_id=input_seeding_id,
+        algorithm_result_id=algorithm_result_id,
+        filename=filename,
+    )
+
     data = load_file(filename)
-    try:
-        profile_config = _get_profile_config(data, profile_config_id)
-        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
-        algorithm_results = _get_algorithm_results(input_seeding)
-        algorithm_result = _get_algorithm_result(algorithm_results, algorithm_result_id)
-    except KeyError as exc:
-        raise ValueError(
-            f"Failed to load result '{profile_config_id}/{input_seeding_id}/"
-            f"{algorithm_result_id}' from '{filename}': {exc}"
-        )
-    
+    profile_config = _get_profile_config(data, profile_config_id)
+    input_seeding = _get_input_seeding(profile_config, input_seeding_id)
+    algorithm_results = _get_seeding_results(input_seeding)
+    _, algorithm_result = _find_algorithm_result_record(algorithm_results, algorithm_result_id)
     properties_record = algorithm_result.get("properties", None)
 
     saved_at_str = "0000-00-00T00:00:00" if properties_record is None else properties_record.get("saved_at")
@@ -936,18 +1101,7 @@ def load_result_with_properties(
         }}
     ) if properties_record is not None else None
 
-
-    metadata_record = algorithm_result["metadata"]
-    return AlgorithmResult(
-        metadata=AlgorithmResultMetadata(
-            algorithm_seed=metadata_record["algorithm_seed"],
-            algorithm_name=metadata_record["algorithm_name"],
-            committee_size=metadata_record["committee_size"],
-            exhaustive=metadata_record["exhaustive"],
-        ),
-        lottery=deserialize_weighted_candidate_sets_list(algorithm_result["lottery"]),
-        properties=properties,
-    ), properties
+    return result, properties
 
 
 def get_profile_config_list(filename: str = DEFAULT_FILENAME) -> list[str]:
@@ -987,10 +1141,38 @@ def get_input_seeding_ids_list(
         )
     return list(profile_config[INPUT_SEEDINGS_KEY].keys())
 
+def get_input_seeding_comm_size_list(
+    profile_config_id: str,
+    input_seeding_id: str | None = None,
+    filename: str = DEFAULT_FILENAME,
+    ) -> list[str]:
+    data = load_file(filename)
+    try:
+        profile_config = _get_profile_config(data, profile_config_id)
+        if input_seeding_id == None:
+            seeding_id_list = get_input_seeding_ids_list(profile_config_id=profile_config_id, filename=filename)
+        else:
+            seeding_id_list = [input_seeding_id]
+        
+        input_seeding_list = []
+        for seeding_id in seeding_id_list:
+            input_seeding_list.append(_get_input_seeding(profile_config, seeding_id))
+    except KeyError as exc:
+        raise ValueError(
+            f"Failed to load input seeding '{profile_config_id}/{input_seeding_id}' "
+            f"from '{filename}': {exc}"
+        )
+    
+    result_list:list[str] = []
+    for input_seeding in input_seeding_list:
+        algorithm_results = _get_seeding_results(input_seeding)
+        result_list += [key for key in algorithm_results.keys()]
+    return [x for x in set(result_list)]
 
 def get_algorithm_result_ids_list(
     profile_config_id: str,
     input_seeding_id: str | None,
+    comm_size_list: list[str] | None,
     filename: str = DEFAULT_FILENAME,
 ) -> list[tuple[str, AlgorithmResultMetadata]]:
     """
@@ -1025,16 +1207,19 @@ def get_algorithm_result_ids_list(
     
     result_list = []
     for input_seeding in input_seeding_list:
-        algorithm_results = _get_algorithm_results(input_seeding)
-        for result_id, result_record in algorithm_results.items():
-            metadata_record = result_record["metadata"]
-            metadata = AlgorithmResultMetadata(
-                algorithm_seed=metadata_record["algorithm_seed"],
-                algorithm_name=metadata_record["algorithm_name"],
-                committee_size=metadata_record["committee_size"],
-                exhaustive=metadata_record["exhaustive"],
-            )
-            if (result_id, metadata) not in result_list:
-                result_list.append((result_id, metadata))
+        algorithm_results = _get_seeding_results(input_seeding)
+        comm_size_records = [algorithm_results[key] for key in algorithm_results.keys() if comm_size_list is None or key in comm_size_list ]
+        for comm_size_record in comm_size_records:
+        
+            for result_id, result_record in comm_size_record.get("algorithm_runs", {}).items():
+                metadata_record = result_record["metadata"]
+                metadata = AlgorithmResultMetadata(
+                    algorithm_seed=metadata_record["algorithm_seed"],
+                    algorithm_name=metadata_record["algorithm_name"],
+                    committee_size=metadata_record["committee_size"],
+                    exhaustive=metadata_record["exhaustive"],
+                )
+                if (result_id, metadata) not in result_list:
+                    result_list.append((result_id, metadata))
     return result_list
 

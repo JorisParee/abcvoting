@@ -2,6 +2,7 @@
 import functools
 import math
 from typing import Callable, Literal
+from abcvoting.experiments.calculate_lindahl import compute_lindahl_equilibrium
 from abcvoting.preferences import Profile
 from abcvoting.misc import CandidateSet
 from abcvoting.randomized import Candidate, WeightedCandidateSet
@@ -27,6 +28,9 @@ def profileCandidateApprovalOrder(profile: Profile):
     candApprovalFractions.sort(key= lambda x: x[1], reverse=True)
     return [x[0] for x in candApprovalFractions]
 
+
+def profileLindahlEqualibrium(profile: Profile, committee_size: int):
+    return compute_lindahl_equilibrium(profile, committee_size)
 
 #Lottery result  ----------------------------------------------------------
 

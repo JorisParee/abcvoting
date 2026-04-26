@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Callable, Literal, cast
 
 from abcvoting.experiments.properties import averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
-from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties
+from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties
 from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig
 from abcvoting.randomized import Candidate, WeightedCandidateSet
 from abcvoting.scores import thiele_score
@@ -55,6 +55,7 @@ def display_properties_table(
         file_name: str = DEFAULT_FILENAME,
         initial_seeding_config_ids: list[str] | None = None,
         initial_algorithms_config_ids: list[str] | None = None,
+        committee_size_list: list[str] | None = None,
         propertie_list: list[properties_enum] = [properties_enum.EJR_PLUS_FRACTION, properties_enum.SHANNON_ENTROPY],
         only_averages: bool = False,):
 
@@ -63,6 +64,7 @@ def display_properties_table(
         file_name,
         initial_seeding_config_ids,
         initial_algorithms_config_ids,
+        committee_size_list,
         propertie_list,
         only_averages
     )
@@ -78,6 +80,7 @@ def generate_properties_datatable(
         file_name: str = DEFAULT_FILENAME,
         initial_seeding_config_ids: list[str] | None = None,
         initial_algorithms_config_ids: list[str] | None = None,
+        initial_committee_size_list: list[str] | None = None,
         propertie_list: list[properties_enum] = [properties_enum.EJR_PLUS_FRACTION, properties_enum.SHANNON_ENTROPY],
         only_averages:bool = False
 ):
@@ -87,13 +90,20 @@ def generate_properties_datatable(
     if initial_seeding_config_ids is not None:
         seeding_config_ids = list(set(seeding_config_ids) & set(initial_seeding_config_ids))
 
+
+    committee_size_list = get_input_seeding_comm_size_list(profile_config_id=profile_config_id, input_seeding_id=None, filename=file_name)
+    if initial_committee_size_list is not None:
+        committee_size_list = list(set(committee_size_list) & set(initial_committee_size_list))
+        
+
     #Get all algorithms in dataset
-    algorithms_config_ids = [properties for properties,_ in get_algorithm_result_ids_list(profile_config_id, None, file_name)]
+    algorithms_config_ids = [properties for properties,_ in get_algorithm_result_ids_list(profile_config_id=profile_config_id, input_seeding_id=None, filename=file_name, comm_size_list=committee_size_list)]
     #Filter out algorithms if only a selection is requested
     if initial_algorithms_config_ids is not None:
         algorithms_config_ids = list(set(algorithms_config_ids) & set(initial_algorithms_config_ids))
 
 
+    
 
     #retrieve all properties data
     results: results_summary = {alg_id: {seeding_id: (None, None) for seeding_id in seeding_config_ids} for alg_id in algorithms_config_ids }
