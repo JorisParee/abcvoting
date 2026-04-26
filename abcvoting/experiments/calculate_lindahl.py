@@ -46,7 +46,7 @@ def compute_lindahl_equilibrium(profile: Profile, committee_size: int):
     x = cp.sum(b, axis=0)
 
     # reshape for broadcasting
-    x_row = cp.reshape(x, (1, m))
+    x_row = cp.reshape(x, (1, m), order='C')
     x_tiled = cp.vstack([x_row] * n)
 
     # objective
@@ -65,14 +65,11 @@ def compute_lindahl_equilibrium(profile: Profile, committee_size: int):
 
     for j, candidate in enumerate(profile.candidates):
         committee.append((candidate, misc.rounded_fraction(Fraction(x_val[j]), WeightedCandidateSet.default_max_denominator_digits)))
-        print(f"{candidate}: {x_val[j]:.4f}")
+        # print(f"{candidate}: {x_val[j]:.4f}")
 
-    # caps respected
-    print((x_val <= 1 + 1e-6).all())
+    # # caps respected
+    # print((x_val <= 1 + 1e-6).all())
+    # # budgets respected
+    # print((b_val.sum(axis=1) <= B_i + 1e-6).all())
 
-    # budgets respected
-    print((b_val.sum(axis=1) <= B_i + 1e-6).all())
-
-    
-    print(result)
     return committee
