@@ -5183,9 +5183,9 @@ def _softmax_equal_shares_algorithm(
         sample_size,
         sampling_distribution,
 ) ->  CandidateSet | list[WeightedCandidateSet]:
-    start_budgets: BudgetSituation = {vi: Fraction(1) for vi, voter in enumerate(profile)}
-    start_committee = CandidateSet()
     n = profile.total_weight()
+    start_budgets: BudgetSituation = {vi: Fraction(committeesize * voter.weight, n) for vi, voter in enumerate(profile)}
+    start_committee = CandidateSet()
     levels = [Fraction(committeesize, l * n) for l in reversed(range(1,committeesize+1))]
 
     candidate_approvers = _build_candidate_approvers(profile)
@@ -5628,7 +5628,7 @@ def _softmax_gjcr(
         #calculate the probabilities for each candidate based on their ncl and the slack level level
         available_candidates = [cand for cand in candidates]
         candidates_sample_ncl: list[tuple[Candidate, Fraction]] = [(next_cand, Fraction(_calculate_ncl(gjcr_situation=gjcr_situation, level=level, cand=next_cand))) for next_cand in available_candidates]
-        filter(lambda x: x[1] > level, candidates_sample_ncl)
+        candidates_sample_ncl = list(filter(lambda x: x[1] > level, candidates_sample_ncl))
 
         if sampling_distribution is not None:
             return candidates_sample_ncl

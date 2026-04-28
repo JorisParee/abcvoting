@@ -85,7 +85,7 @@ profiles[test_name].add_voters(approval_sets)
 all_tests[test_name] = {
     "committee_size": 2,
     "rules": {
-        MES_id: [{0, 1}, {0, 2}],
+        MES_id: [{0}],
         seq_phragmen_id: [{0, 1}, {0, 2}],
         gjcr_id: [{0, 1}, {0, 2}],
     }
@@ -170,7 +170,7 @@ profiles[test_name].add_voters(approval_sets)
 all_tests[test_name] = {
     "committee_size": 2,
     "rules": {
-        MES_id: [{0, 1}],
+        MES_id: [{0},{1}],
         seq_phragmen_id: [{0, 1}],
         gjcr_id: [{0, 1}],
     }
