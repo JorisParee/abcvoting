@@ -569,3 +569,407 @@ def make_correlation_heatmap_fig(lottery: list[WeightedCandidateSet],
     
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
     return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+# ============================================================================
+# Seed-Level Visualization Functions (Profile Properties)
+# ============================================================================
+
+
+def make_approval_profile_fig(profile: Profile,
+                              voter_order: list[int] | None = None,
+                              candidate_order: list[int] | None = None,
+                              figsize: tuple[int, int] = (14, 8)):
+    """
+    Create a base64-encoded HTML image of the approval profile heatmap.
+    
+    Parameters
+    ----------
+    profile : Profile
+        The profile to visualize
+    voter_order : list, optional
+        Custom order for voters on the x-axis (list of voter indices).
+    candidate_order : list, optional
+        Custom order for candidates on the y-axis (list of candidate IDs).
+    figsize : tuple
+        Figure size (width, height) in inches. Default: (14, 8)
+        
+    Returns
+    -------
+    str
+        HTML img tag with base64-encoded PNG
+    """
+    # Create approval matrix: rows = candidates, columns = voters expanded by weight
+    num_candidates = len(profile.candidates)
+    num_voters = len(profile)
+
+    # Determine voter ordering (indices) before expansion
+    voter_indices = voter_order if voter_order is not None else list(range(num_voters))
+
+    # Compute how many columns each voter takes based on their weight
+    col_counts: list[int] = [math.ceil(v.weight) for v in profile]
+    total_cols = sum(col_counts)
+
+    # Fill matrix: expand voters into repeated columns according to weight
+    col = 0
+    approval_matrix = np.zeros((num_candidates, total_cols))
+    voters_display: list[str] = []
+    for vi in voter_indices:
+        voter = profile[vi]
+        for _rep in range(voter.weight):
+            for candidate in voter.approved:
+                approval_matrix[candidate, col] = 1
+            voters_display.append(str(vi))
+            col += 1
+
+    # Apply candidate ordering if provided
+    if candidate_order is not None:
+        approval_matrix = approval_matrix[candidate_order, :]
+        candidates_display = [str(c) for c in candidate_order]
+    else:
+        candidates_display = [str(c) for c in profile.candidates]
+    
+    # Plot heatmap
+    fig, ax = plt.subplots(figsize=figsize)
+    im = ax.imshow(approval_matrix, cmap='binary', aspect='auto', interpolation='nearest')
+    
+    # Set labels
+    ax.set_xticks(range(len(voters_display)))
+    ax.set_yticks(range(len(candidates_display)))
+    ax.set_xticklabels(voters_display)
+    ax.set_yticklabels(candidates_display)
+    
+    ax.set_xlabel('Voters', fontsize=12, fontweight='bold')
+    ax.set_ylabel('Candidates', fontsize=12, fontweight='bold')
+    ax.set_title('Voter Approval Profile', fontsize=14, fontweight='bold')
+    
+    plt.tight_layout()
+    
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+def make_approval_ratios_fig(profile: Profile,
+                            figsize: tuple[int, int] = (10, 6)):
+    """
+    Create a bar chart showing the approval ratio for each candidate.
+    
+    For each candidate, the approval ratio is: (number of voters who approve) / (total voters).
+    Accounts for weighted voters.
+    
+    Parameters
+    ----------
+    profile : Profile
+        The profile to analyze
+    figsize : tuple
+        Figure size (width, height) in inches. Default: (10, 6)
+        
+    Returns
+    -------
+    str
+        HTML img tag with base64-encoded PNG
+    """
+    # Calculate total voter weight
+    total_voter_weight = sum(v.weight for v in profile)
+    
+    # Calculate approval ratio per candidate
+    approval_counts = {c: 0 for c in profile.candidates}
+    for voter in profile:
+        for candidate in voter.approved:
+            approval_counts[candidate] += voter.weight
+    
+    # Compute ratios
+    approval_ratios = [(c, approval_counts[c] / total_voter_weight) for c in profile.candidates]
+    
+    # Sort by ratio descending
+    approval_ratios.sort(key=lambda x: x[1], reverse=True)
+    candidates, ratios = zip(*approval_ratios) if approval_ratios else ([], [])
+    
+    # Create bar chart
+    fig, ax = plt.subplots(figsize=figsize)
+    x = np.arange(len(candidates))
+    ax.bar(x, ratios)
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(c) for c in candidates])
+    ax.set_xlabel('Candidates', fontsize=12, fontweight='bold')
+    ax.set_ylabel('Approval Ratio', fontsize=12, fontweight='bold')
+    ax.set_title('Voter Approval Ratios', fontsize=14, fontweight='bold')
+    ax.set_ylim((0, 1))
+    
+    plt.tight_layout()
+    
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+def make_lindahl_equilibrium_fig(fractional_committee: list[tuple[int, Fraction]],
+                                candidate_order: list[int] | None = None,
+                                figsize: tuple[int, int] = (10, 6)):
+    """
+    Create a bar chart for a Lindahl equilibrium (fractional committee).
+    
+    Parameters
+    ----------
+    fractional_committee : list[tuple[int, Fraction]]
+        List of (candidate, fraction) pairs
+    candidate_order : list[int], optional
+        Custom order for candidates on the x-axis
+    figsize : tuple
+        Figure size (width, height) in inches. Default: (10, 6)
+        
+    Returns
+    -------
+    str
+        HTML img tag with base64-encoded PNG
+    """
+    if len(fractional_committee) == 0:
+        return "No Lindahl equilibrium data"
+    
+    # Unzip candidates and fractions
+    candidates, fractions = zip(*fractional_committee)
+    
+    # Apply custom candidate order if provided
+    if candidate_order is not None:
+        ordered_fractions = [dict(fractional_committee).get(c, 0) for c in candidate_order]
+        candidates = candidate_order
+        fractions = ordered_fractions
+    
+    # Create bar chart
+    fig, ax = plt.subplots(figsize=figsize)
+    x = np.arange(len(candidates))
+    ax.bar(x, [float(f) for f in fractions])
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(c) for c in candidates])
+    ax.set_xlabel('Candidates', fontsize=12, fontweight='bold')
+    ax.set_ylabel('Fraction in Committee', fontsize=12, fontweight='bold')
+    ax.set_title('Lindahl Equilibrium', fontsize=14, fontweight='bold')
+    ax.set_ylim((0, 1))
+    
+    plt.tight_layout()
+    
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+def make_candidate_overlap_matrix_fig(profile: Profile,
+                                     figsize: tuple[int, int] = (8, 8)):
+    """
+    Create a heatmap showing voter overlap between candidates.
+    
+    For each pair of candidates (c1, c2), the cell shows:
+    "count - percentage" where percentage = (voters approving both) / (voters approving c1)
+    
+    Parameters
+    ----------
+    profile : Profile
+        The profile to analyze
+    figsize : tuple
+        Figure size (width, height) in inches. Default: (8, 8)
+        
+    Returns
+    -------
+    str
+        HTML img tag with base64-encoded PNG
+    """
+    candidates = profile.candidates
+    n = len(candidates)
+    
+    # Build matrices for overlap count and percentage
+    overlap_count_matrix = np.zeros((n, n))
+    overlap_pct_matrix = np.zeros((n, n))
+    
+    for i, c1 in enumerate(candidates):
+        # Get voters who approve c1
+        c1_voters = set()
+        for voter in profile:
+            if c1 in voter.approved:
+                c1_voters.add(id(voter))
+        
+        c1_count = len(c1_voters)
+        
+        for j, c2 in enumerate(candidates):
+            if i == j:
+                overlap_pct_matrix[i, j] = 1.0
+                overlap_count_matrix[i, j] = c1_count
+            else:
+                # Get voters who approve both c1 and c2
+                overlap_voters = 0
+                for voter in profile:
+                    if c1 in voter.approved and c2 in voter.approved:
+                        overlap_voters += 1
+                
+                overlap_count_matrix[i, j] = overlap_voters
+                if c1_count > 0:
+                    overlap_pct_matrix[i, j] = overlap_voters / c1_count
+                else:
+                    overlap_pct_matrix[i, j] = 0
+    
+    # Create heatmap using percentage
+    fig, ax = plt.subplots(figsize=figsize)
+    im = ax.imshow(overlap_pct_matrix, cmap='YlOrRd', aspect='auto', vmin=0, vmax=1)
+    
+    # Add text annotations with "count - percentage"
+    for i in range(n):
+        for j in range(n):
+            count = int(overlap_count_matrix[i, j])
+            pct = overlap_pct_matrix[i, j]
+            text = f"{count}\n{pct:.2f}"
+            ax.text(j, i, text, ha="center", va="center", color="black", fontsize=9)
+    
+    # Set labels
+    ax.set_xticks(range(n))
+    ax.set_yticks(range(n))
+    ax.set_xticklabels([str(c) for c in candidates])
+    ax.set_yticklabels([str(c) for c in candidates])
+    ax.set_xlabel('Candidate (column)', fontsize=12, fontweight='bold')
+    ax.set_ylabel('Candidate (row)', fontsize=12, fontweight='bold')
+    ax.set_title('Voter Overlap Between Candidates', fontsize=14, fontweight='bold')
+    
+    # Add colorbar
+    cbar = plt.colorbar(im, ax=ax, shrink=0.8)
+    cbar.set_label('Overlap Ratio')
+    
+    plt.tight_layout()
+    
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+def make_euclidean_viz_fig(
+                          positions: tuple[list[tuple[float, float]], 
+                                         list[tuple[float, float]]],
+                          winning_committee: list[tuple[tuple[float, float], float]] = [], 
+                          figsize: tuple[int, int] = (10, 10)):
+    """
+    Visualize candidates and voters in euclidean space with proximity-based color blending.
+    
+    - Candidates plotted as dots, voters as dots
+    - Colors blend based on proximity: red when close to candidates only, green when close to voters only,
+      blended when close to both, white when far from both
+    
+    Parameters
+    ----------
+    profile : Profile
+        The profile (used for reference)
+    positions : tuple
+        (candidate_positions, voter_positions) where each is list[(id, (x, y))]
+    figsize : tuple
+        Figure size (width, height) in inches. Default: (10, 10)
+        
+    Returns
+    -------
+    str
+        HTML img tag with base64-encoded PNG
+    """
+    candidate_positions, voter_positions = positions
+    
+    if not candidate_positions or not voter_positions:
+        return "No position data available"
+    
+    # Extract coordinate arrays
+    cand_coords = np.array(candidate_positions)
+    voter_coords = np.array(voter_positions)
+    
+    # Get bounds for the plot
+    all_coords = np.vstack([cand_coords, voter_coords])
+    x_min, y_min = all_coords.min(axis=0)
+    x_max, y_max = all_coords.max(axis=0)
+    margin = 0.1 * max(x_max - x_min, y_max - y_min)
+    
+    # Create figure
+    fig, ax = plt.subplots(figsize=figsize)
+    
+    # Plot candidates (red)
+    ax.scatter(cand_coords[:, 0], cand_coords[:, 1], c='red', s=100, label='Candidates', zorder=3)
+    
+    ax.scatter(voter_coords[:, 0], voter_coords[:, 1], c=['green'], s=50, zorder=2)
+
+    for winner_pos, weight in winning_committee:
+        if weight <= 0:
+            continue
+        ax.scatter(winner_pos[0], winner_pos[1], c='blue', s=100* weight, zorder=4)
+
+    # # Plot voters (green) with color blending
+    # for voter_idx, voter_pos in voter_positions:
+    #     # Calculate distances to nearest candidate and nearest voter
+    #     dist_to_nearest_cand = np.min(np.linalg.norm(cand_coords - voter_pos, axis=1))
+    #     dist_to_nearest_voter = np.min(np.linalg.norm(voter_coords - voter_pos, axis=1))
+        
+    #     # Threshold for "close" (10% of coordinate range)
+    #     threshold = 0.1 * max(x_max - x_min, y_max - y_min)
+        
+    #     # Determine color based on proximity
+    #     # Use exponential decay for smooth blending
+    #     if dist_to_nearest_cand < 0.001 and dist_to_nearest_voter < 0.001:
+    #         # Same point as candidate - use red
+    #         color = 'red'
+    #     elif dist_to_nearest_voter < 0.001:
+    #         # Same point as another voter - use green
+    #         color = 'green'
+    #     else:
+    #         # Compute weights based on distance (inverse exponential)
+    #         cand_weight = np.exp(-dist_to_nearest_cand / threshold) if threshold > 0 else 0
+    #         voter_weight = np.exp(-dist_to_nearest_voter / threshold) if threshold > 0 else 0
+            
+    #         total_weight = cand_weight + voter_weight
+            
+    #         if total_weight < 0.01:
+    #             # Far from both - white
+    #             color = np.array([1.0, 1.0, 1.0])
+    #         else:
+    #             # Blend: red weight, green weight, white fills remaining
+    #             red_intensity = cand_weight / total_weight
+    #             green_intensity = voter_weight / total_weight
+    #             blue_intensity = 0
+    #             white_intensity = 1 - (red_intensity + green_intensity)
+                
+    #             # Mix colors: (red_intensity * red) + (green_intensity * green) + (white_intensity * white)
+    #             color = np.array([red_intensity + white_intensity, 
+    #                             green_intensity + white_intensity, 
+    #                             white_intensity])
+        
+    #     ax.scatter(voter_pos[0], voter_pos[1], c=[color], s=50, zorder=2)
+    
+    ax.set_xlabel('X', fontsize=12, fontweight='bold')
+    ax.set_ylabel('Y', fontsize=12, fontweight='bold')
+    ax.set_title('Euclidean Space: Candidates (Red) and Voters (Green)', fontsize=14, fontweight='bold')
+    ax.legend()
+    ax.set_xlim(x_min - margin, x_max + margin)
+    ax.set_ylim(y_min - margin, y_max + margin)
+    ax.set_aspect('equal')
+    
+    plt.tight_layout()
+    
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+

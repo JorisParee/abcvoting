@@ -65,7 +65,7 @@ def gen_profile_asymatric_gausian(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=.2,
+        range_x=.2*6,
         voters_positions=asymmetric_gaussians_model(),
         candidates_positions=asymmetric_gaussians_model(),
     )
