@@ -1,13 +1,13 @@
 from fractions import Fraction
 from typing import Optional
-from abcvoting.experiments.euclidean_creation import Point, gen_profile_asymatric_gausian, gen_uniform_square_profile
+from abcvoting.experiments.euclidean_creation import Point, gen_overlapping_squares_profile, gen_profile_asymatric_gausian, gen_uniform_square_profile
 from abcvoting.preferences import Profile, Voter
-from prefsampling.approval import impartial, euclidean_threshold
+from prefsampling.approval import disjoint_resampling, impartial, euclidean_threshold, resampling
 from prefsampling.core.euclidean import EuclideanSpace
 from abcvoting import abcrules, misc
 from abcvoting.randomized import WeightedCandidateSet
 
-euclidean_models =["asymetric-gausian", "uniform-square"]
+euclidean_models =["asymetric-gausian", "uniform-square", "overlapping-squares"]
 
 def genEuclideanProfile(num_voters, 
                         num_candidates, 
@@ -19,8 +19,13 @@ def genEuclideanProfile(num_voters,
                                              num_candidates=num_candidates, 
                                              seed=seed,
                                              )
-    if type == "uniform-square":
+    elif type == "uniform-square":
         return gen_uniform_square_profile(num_voters=num_voters, 
+                                             num_candidates=num_candidates, 
+                                             seed=seed,
+                                             )
+    elif type == "overlapping-squares":
+        return gen_overlapping_squares_profile(num_voters=num_voters, 
                                              num_candidates=num_candidates, 
                                              seed=seed,
                                              )
@@ -33,7 +38,7 @@ def genEuclideanProfile(num_voters,
 def genProfile(num_voters, 
                num_candidates, 
                seed: Optional[int] = None, 
-               type = "euclidean-2D") -> Profile:
+               type = "asymetric-gausian") -> Profile:
     profile = Profile(num_candidates)
 
     if type == "impartial":
@@ -44,35 +49,30 @@ def genProfile(num_voters,
                            )
         profile.add_voters(votes)
         return profile
-    elif type == "asymetric-gausian":
-        return gen_profile_asymatric_gausian(num_voters=num_voters, 
-                                             num_candidates=num_candidates, 
-                                             seed=seed,
-                                             )[0]
-    elif type == "euclidean-2D":
-        votes = euclidean_threshold(num_voters=num_voters, 
-                                    num_candidates=num_candidates, 
-                                    num_dimensions=2, 
-                                    threshold=3,
-                                    voters_positions=EuclideanSpace.UNIFORM_BALL,
-                                    candidates_positions=EuclideanSpace.UNIFORM_BALL,
-                                    seed = seed # type: ignore
-                                    )
+    if type == "resampling":
+        votes = resampling(num_voters=num_voters,
+                           num_candidates=num_candidates,
+                           phi=.015,
+                           rel_size_central_vote=.2,
+                           seed=seed # type: ignore
+                           )
         profile.add_voters(votes)
         return profile
-    elif type == "euclidean-1D":
-        votes = euclidean_threshold(num_voters=num_voters, 
-                                    num_candidates=num_candidates, 
-                                    num_dimensions=1, 
-                                    threshold=3,
-                                    voters_positions=EuclideanSpace.UNIFORM_BALL,
-                                    candidates_positions=EuclideanSpace.UNIFORM_BALL,
-                                    seed = seed # type: ignore
-                                    )
+    if type == "disjoint-resampling":
+        votes = disjoint_resampling(num_voters=num_voters,
+                           num_candidates=num_candidates,
+                           phi=.015,
+                           rel_size_central_vote=.2,
+                           num_central_votes=2,
+                           seed=seed # type: ignore
+                           )
         profile.add_voters(votes)
         return profile
-    else:
-        raise ValueError(f"Unknown profile type: {type}")
+    
+    return genEuclideanProfile(num_voters=num_voters, 
+                              num_candidates=num_candidates, 
+                              seed=seed, 
+                              type=type)[0]
 
 def genResult(profile, 
               committee_size, 

@@ -85,6 +85,21 @@ def gen_uniform_square_profile(
         candidates_positions=uniform_square_model(),
     )
 
+def gen_overlapping_squares_profile(
+        num_voters:int,
+        num_candidates: int,
+        seed: int|None) -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
+    if seed is None:
+        seed = random.randint(0, 1000000)
+    overlapping_squares_model = OverlappingSquaresModel()
+    return euclidean_range(
+        num_candidates=num_candidates,
+        num_voters=num_voters,
+        seed=seed,
+        range_x=.2,
+        voters_positions=overlapping_squares_model.generate_voters,
+        candidates_positions=overlapping_squares_model.generate_candidates,
+    )
 
 
 
