@@ -14,7 +14,9 @@ import json
 import os
 import random
 
-from abcvoting.experiments.creation import genProfile, genResult
+from abcvoting.experiments.creation import genEuclideanProfile, genProfile, genResult, euclidean_models
+from abcvoting.experiments.euclidean_creation import Point
+from abcvoting.experiments.euclidean_creation import Point
 from abcvoting.experiments.properties import (
     EJRplus_fraction,
     averager_committee_size,
@@ -125,6 +127,7 @@ class InputSeedingRecord(TypedDict):
 
     profile_gen_seed: int
     profile: SerializedProfileRecord
+    positions: tuple[list[tuple[int, Point]], list[tuple[int, Point]]]|None
     saved_at: str
     comm_size: AlgorithmResultsByCommitteeSize
 
@@ -159,6 +162,7 @@ class InputSeeding:
     seed: int
     profile: Profile
     saved_at: datetime
+    positions: tuple[list[tuple[int, Point]], list[tuple[int, Point]]]|None
 
 
 @dataclass
@@ -434,17 +438,27 @@ def gen_input_and_save(
     if seed is None:
         seed = random.randint(0, 1000000)
 
-    profile = genProfile(
-        num_voters=num_voters,
-        num_candidates=num_candidates,
-        type=gen_algorithm,
-        seed=seed,
-    )
+    if gen_algorithm in euclidean_models:
+        profile, positions = genEuclideanProfile(
+            num_voters=num_voters,
+            num_candidates=num_candidates,
+            seed=seed,
+            type=gen_algorithm
+        )
+    else:
+        profile = genProfile(
+            num_voters=num_voters,
+            num_candidates=num_candidates,
+            type=gen_algorithm,
+            seed=seed,
+        )
+        positions = None
 
     return save_input(
         input=profile,
         profile_gen_seed=seed,
         gen_algorithm=gen_algorithm,
+        positions=positions,
         filename=filename,
     )
 
@@ -453,6 +467,7 @@ def save_input(
     input: Profile,
     profile_gen_seed: int,
     gen_algorithm: str,
+    positions: tuple[list[tuple[int, Point]], list[tuple[int, Point]]]|None = None,
     filename: str = DEFAULT_FILENAME,
 ) -> tuple[str, str]:
     """
@@ -484,6 +499,7 @@ def save_input(
     seeded_input: InputSeedingRecord = {
         "profile_gen_seed": profile_gen_seed,
         "profile": serialize_profile(input),
+        "positions": positions,
         "saved_at": datetime.now().isoformat(),
         "comm_size": {},
     }
@@ -917,6 +933,34 @@ def load_profile(
 
     return deserialize_profile(input_seeding["profile"])
 
+def load_profile_positions(
+    profile_config_id: str,
+    input_seeding_id: str,
+    filename: str = DEFAULT_FILENAME,
+) -> Optional[tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
+    """
+    Load candidate and voter positions for a profile if available.
+    
+    Args:
+        profile_config_id: Profile configuration ID
+        input_seeding_id: Seeding ID for the input
+        filename: File to load from
+        
+    Returns:
+        Tuple of (candidate positions, voter positions) or None if not available
+    """
+    data = load_file(filename)
+    try:
+        profile_config = _get_profile_config(data, profile_config_id)
+        input_seeding = _get_input_seeding(profile_config, input_seeding_id)
+        positions = input_seeding.get("positions")
+    except KeyError as exc:
+        raise ValueError(
+            f"Failed to load profile positions for '{profile_config_id}/{input_seeding_id}' "
+            f"from '{filename}': {exc}"
+        )
+
+    return positions
 
 def load_profile_metadata(
     profile_config_id: str,

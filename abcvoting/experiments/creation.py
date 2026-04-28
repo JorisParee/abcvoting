@@ -1,11 +1,32 @@
 from fractions import Fraction
 from typing import Optional
-from abcvoting.experiments.euclidean_creation import gen_profile_asymatric_gausian
+from abcvoting.experiments.euclidean_creation import Point, gen_profile_asymatric_gausian, gen_uniform_square_profile
 from abcvoting.preferences import Profile, Voter
 from prefsampling.approval import impartial, euclidean_threshold
 from prefsampling.core.euclidean import EuclideanSpace
 from abcvoting import abcrules, misc
 from abcvoting.randomized import WeightedCandidateSet
+
+euclidean_models =["asymetric-gausian", "uniform-square"]
+
+def genEuclideanProfile(num_voters, 
+                        num_candidates, 
+                        seed: Optional[int] = None, 
+                        type: str = "asymetric-gausian") -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
+    
+    if type == "asymetric-gausian":
+        return gen_profile_asymatric_gausian(num_voters=num_voters, 
+                                             num_candidates=num_candidates, 
+                                             seed=seed,
+                                             )
+    if type == "uniform-square":
+        return gen_uniform_square_profile(num_voters=num_voters, 
+                                             num_candidates=num_candidates, 
+                                             seed=seed,
+                                             )
+    
+    else:
+        raise ValueError(f"Unknown euclidean profile type: {type}")
 
 
 
@@ -77,7 +98,8 @@ def genResult(profile,
             max_num_of_committees = 1000,
             resolute = False,
         )
-        weighted_result: list[WeightedCandidateSet] = [WeightedCandidateSet(candidateSet=committee, weight=Fraction(1)) for committee in result]
+        weighted_result: list[WeightedCandidateSet] = [WeightedCandidateSet(candidateSet=committee, weight=Fraction(1))  # type: ignore
+                                                       for committee in result]
         return weighted_result
     
 

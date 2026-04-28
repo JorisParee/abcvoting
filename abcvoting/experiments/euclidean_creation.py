@@ -70,6 +70,21 @@ def gen_profile_asymatric_gausian(
         candidates_positions=asymmetric_gaussians_model(),
     )
 
+def gen_uniform_square_profile(
+        num_voters:int, 
+        num_candidates: int,
+        seed: int|None) -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
+    if seed is None:
+        seed = random.randint(0, 1000000)
+    return euclidean_range(
+        num_candidates=num_candidates,
+        num_voters=num_voters,
+        seed=seed,
+        range_x=.2,
+        voters_positions=uniform_square_model(),
+        candidates_positions=uniform_square_model(),
+    )
+
 
 
 
