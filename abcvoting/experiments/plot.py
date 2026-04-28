@@ -533,7 +533,7 @@ def make_correlation_heatmap_fig(lottery: list[WeightedCandidateSet],
     
 
     if center is not None:
-        if vmax < center:
+        if vmax <= center:
             vmax = center + 1
         if vmin > center:
             vmin = center - 1

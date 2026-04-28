@@ -1,5 +1,6 @@
 from fractions import Fraction
 from typing import Optional
+from abcvoting.experiments.euclidean_creation import gen_profile_asymatric_gausian
 from abcvoting.preferences import Profile, Voter
 from prefsampling.approval import impartial, euclidean_threshold
 from prefsampling.core.euclidean import EuclideanSpace
@@ -22,6 +23,11 @@ def genProfile(num_voters,
                            )
         profile.add_voters(votes)
         return profile
+    elif type == "asymetric-gausian":
+        return gen_profile_asymatric_gausian(num_voters=num_voters, 
+                                             num_candidates=num_candidates, 
+                                             seed=seed,
+                                             )[0]
     elif type == "euclidean-2D":
         votes = euclidean_threshold(num_voters=num_voters, 
                                     num_candidates=num_candidates, 
