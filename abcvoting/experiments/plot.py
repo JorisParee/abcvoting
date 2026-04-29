@@ -454,6 +454,29 @@ def make_frac_committee_compare_fig(
         candidate_order=candidate_order,
     )
 
+def make_lottery_fig(lottery: list[WeightedCandidateSet], profile: Profile, figsize: tuple[int, int] = (6, 3)):
+    """
+    Create a bar chart showing the fractional committee distribution for a single rule.
+    
+    Parameters
+    ----------
+    lottery : list[WeightedCandidateSet]
+        The result from a randomized rule (list of weighted committees).
+    profile: Profile
+        The profile to use for calculating PAV scores for ordering.
+    figsize : tuple[int, int]
+        Figure size (width, height) in inches. Default: (10, 6).
+    """
+    all_committees = [comm1.candidateSet for comm1 in lottery]
+
+    all_committees_with_score = []
+    for comm in all_committees:
+        all_committees_with_score.append((comm, thiele_score("pav", profile, comm)) )
+    sorted_committees = [str(comm) for comm, score in sorted(all_committees_with_score, key=lambda x: x[1], reverse=True)]
+
+    bars = {"alg1": [(str(comm1.candidateSet), float(comm1.weight)) for comm1 in lottery]}
+
+    return make_grouped_barchart(bars, sorted_committees, figsize)
 
 
 def make_lottery_overlap_fig(lottery1: list[WeightedCandidateSet], lottery2: list[WeightedCandidateSet], profile: Profile, figsize: tuple[int, int] = (6, 3)):
@@ -863,7 +886,7 @@ def make_euclidean_viz_fig(
                           positions: tuple[list[tuple[float, float]], 
                                          list[tuple[float, float]]],
                           winning_committee: list[tuple[tuple[float, float], float]] = [], 
-                          figsize: tuple[int, int] = (10, 10)):
+                          figsize: tuple[int, int] = (6, 6)):
     """
     Visualize candidates and voters in euclidean space with proximity-based color blending.
     

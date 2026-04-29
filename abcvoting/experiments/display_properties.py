@@ -9,7 +9,7 @@ from narwhals import Datetime
 
 from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
 from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee
-from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig
+from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_lottery_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig
 from abcvoting.randomized import Candidate, WeightedCandidateSet
 from abcvoting.scores import thiele_score
 from abcvoting.misc import rounded_fraction
@@ -37,6 +37,11 @@ class properties_enum(Enum):
     FRACTIONAL_COMMITTEE = "fractional_committee",
     EXPECTED_COMMITTEE_SIZE = "expected_committee_size"
     EXPECTED_PAV_SCORE = "expected_pav_score"
+    NR_OF_COMMITTEES = "nr_of_committees"
+    LARGEST_COMMITTEE_WEIGHT = "largest_committee_weight"
+    NINETYFIVE_PERCENT_COMMITTEE_COUNT = "ninentyfive_percent_committee_count" 
+    NINETYNINE_PERCENT_COMMITTEE_COUNT = "ninetynine_percent_committee_count"
+    LOTTERY_PLOTTED = "lottery_plotted"
 
     #COMPARISON PROPERTIES
     FRACTIONAL_L1_DISTANCE = "fractional_l1_distance",
@@ -265,6 +270,15 @@ def generate_properties_datatable(
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.LOTTERY_OVERLAP_PLOTTED:
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
+                        elif previous_prop == properties_enum.NR_OF_COMMITTEES:
+                            cell_result = display_nr_of_committees_average(results[alg], first=first)
+                        elif previous_prop == properties_enum.LARGEST_COMMITTEE_WEIGHT:
+                            cell_result = display_largest_committee_weight_average(results[alg], first=first)
+                        elif previous_prop == properties_enum.NINETYFIVE_PERCENT_COMMITTEE_COUNT:
+                            cell_result = display_x_percent_committee_weight_average(results[alg], x = .95, first=first)
+                        elif previous_prop == properties_enum.NINETYNINE_PERCENT_COMMITTEE_COUNT:
+                            cell_result = display_x_percent_committee_weight_average(results[alg], x = .99, first=first)
+
             
                     data_table[row][col] = cell_result
                     col +=1
@@ -315,6 +329,7 @@ def generate_properties_datatable(
                                     profile_config_id=profile_config_id,
                                     seeding_id=seeding_config_id,
                                     comm_size=int(comm_sizes[0]),
+                                    profile=profiles[seeding_config_id],
                                     file_name=file_name
                                 )
                             else:
@@ -387,9 +402,17 @@ def generate_properties_datatable(
                             dist_obj = display_lottery_overlap(result1=res, result2=results[alg2][seeding_config_id][0])
                         elif property == properties_enum.LOTTERY_OVERLAP_PLOTTED:
                             dist_obj = display_lottery_overlap(result1=res, result2=results[alg2][seeding_config_id][0], plot=True, profile=profiles[seeding_config_id])
+                        elif property == properties_enum.NR_OF_COMMITTEES:
+                            cell_result = display_nr_of_committees(res)
+                        elif property == properties_enum.LARGEST_COMMITTEE_WEIGHT:
+                            cell_result = display_largest_committee_weight(res)
+                        elif property == properties_enum.LOTTERY_PLOTTED:
+                            cell_result = display_lottery(result1=res, profile=profiles[seeding_config_id])
+                        elif property == properties_enum.NINETYFIVE_PERCENT_COMMITTEE_COUNT:
+                            cell_result = display_x_percent_committee_weight(res, x = .95)
+                        elif property == properties_enum.NINETYNINE_PERCENT_COMMITTEE_COUNT:
+                            cell_result = display_x_percent_committee_weight(res, x = .99)
 
-                    
-                            
                     if dist_obj is not None:
                         cell_result = dist_obj[0]
                         if dist_obj[1] is not None:
@@ -548,6 +571,10 @@ def display_fractional_committee_overlap_average(propertylist: dict[str, dict[st
     return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
 
 
+def display_lottery(result1: AlgorithmResult, profile: Profile):
+    plot_html = make_lottery_fig(result1.lottery, profile)
+    return f"<br>{plot_html}"
+
 
 def display_lottery_overlap(result1: AlgorithmResult, result2: AlgorithmResult | None, plot: bool = False, profile: Profile | None = None):
     if result2 is None:
@@ -593,6 +620,80 @@ def display_comparison_floats_boxplot(propertylist: dict[str, dict[str, list]], 
         return "-"
     
 
+
+def display_nr_of_committees(result: AlgorithmResult):
+    return str(len(result.lottery)) if result.lottery is not None else "-"
+
+def display_nr_of_committees_average(result: dict[str, tuple[AlgorithmResult | None, ResultProperties | None]], first: bool):
+    values = []
+    for seedkey in result.keys():
+        res, props = result[seedkey]
+        if res is not None and res.lottery is not None:
+            values.append(len(res.lottery))
+    if values:
+        avg = sum(values) / len(values)
+        plot_html = make_mini_boxplot_fig(values, y_range=(0, max(values)+1), show_y_axis=first)
+        return f"{avg:.3f}<br>{plot_html}"
+    else:
+        return "-"
+    
+def display_largest_committee_weight(result: AlgorithmResult):
+    if result.lottery is None:
+        return "-"
+    largest_weight = max(weighted_comm.weight for weighted_comm in result.lottery)
+    return f"{largest_weight:.3f}"
+
+def display_largest_committee_weight_average(result: dict[str, tuple[AlgorithmResult | None, ResultProperties | None]], first: bool):
+    values = []
+    for seedkey in result.keys():
+        res, props = result[seedkey]
+        if res is not None and res.lottery is not None:
+            largest_weight = max(weighted_comm.weight for weighted_comm in res.lottery)
+            values.append(largest_weight)
+    if values:
+        avg = sum(values) / len(values)
+        plot_html = make_mini_boxplot_fig(values, y_range=(0, 1), show_y_axis=first)
+        return f"{avg:.3f}<br>{plot_html}"
+    else:
+        return "-"
+
+def display_x_percent_committee_weight(result: AlgorithmResult, x: float):
+    if result.lottery is None:
+        return "-"
+    sorted_weights = sorted((weighted_comm.weight for weighted_comm in result.lottery), reverse=True)
+    cumulative_weight = 0.0
+    threshold_weight = x * sum(sorted_weights)
+    nr = 0
+    for weight in sorted_weights:
+        cumulative_weight += weight
+        nr +=1
+        if cumulative_weight >= threshold_weight:
+            return f"{nr}"
+    return f"{nr}"  # Return the smallest weight if threshold is not reached
+
+def display_x_percent_committee_weight_average(result: dict[str, tuple[AlgorithmResult | None, ResultProperties | None]], x: float, first: bool):
+    values = []
+    for seedkey in result.keys():
+        res, props = result[seedkey]
+        if res is not None and res.lottery is not None:
+            sorted_weights = sorted((weighted_comm.weight for weighted_comm in res.lottery), reverse=True)
+            cumulative_weight = 0.0
+            threshold_weight = x * sum(sorted_weights)
+            nr = 0
+            for weight in sorted_weights:
+                cumulative_weight += weight
+                nr +=1
+                if cumulative_weight >= threshold_weight:
+                    values.append(nr)
+                    break
+            values.append(nr)  # Append the smallest weight if threshold is not reached
+    if values:
+        avg = sum(values) / len(values)
+        plot_html = make_mini_boxplot_fig(values, y_range=(0, max(values)+1), show_y_axis=first)
+        return f"{avg:.3f}<br>{plot_html}"
+    else:
+        return "-"
+
 # ============================================================================
 # Seed-Level Display Functions (Profile Properties)
 # ============================================================================
@@ -611,12 +712,15 @@ def display_approval_ratios(profile: Profile):
 def display_lindahl_equilibrium(profile_config_id: str, 
                                 seeding_id: str, 
                                 comm_size: int,
+                                profile: Profile,
                                 file_name: str = DEFAULT_FILENAME):
     """
     Display the Lindahl equilibrium for a given committee size.
     
     Returns "-" if no Lindahl equilibrium is computed for this size.
     """
+    order = profileCandidateApprovalOrder(profile)
+
     try:
         lindahl_committee = load_portioning_rule_fractional_committee(
             profile_config_id=profile_config_id,
@@ -625,7 +729,7 @@ def display_lindahl_equilibrium(profile_config_id: str,
             rule_name="lindahl_equilibrium",
             filename=file_name
         )
-        return make_lindahl_equilibrium_fig(lindahl_committee)
+        return make_lindahl_equilibrium_fig(fractional_committee=lindahl_committee, candidate_order=order)
     except (ValueError, KeyError):
         return "-"
 
