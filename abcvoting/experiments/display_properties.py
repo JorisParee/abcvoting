@@ -3,9 +3,11 @@
 from datetime import datetime
 from enum import Enum
 from fractions import Fraction
+from html.parser import HTMLParser
 from typing import Callable, Literal, cast
 
 from narwhals import Datetime
+from pyparsing import line
 
 from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
 from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee
@@ -19,6 +21,9 @@ import plotly.graph_objects as go
 import plotly.io as pio
 
 from abcvoting.preferences import Profile
+
+import re
+
 
 # ============================================================================
 # Constants
@@ -98,7 +103,8 @@ def display_properties_table(
         initial_algorithms_config_ids: list[str] | None = None,
         committee_size_list: list[str] | None = None,
         propertie_list: list[properties_enum] = [properties_enum.EJR_PLUS_FRACTION, properties_enum.SHANNON_ENTROPY],
-        only_averages: bool = False,):
+        only_averages: bool = False,
+        collapse_seeds: bool = False):
 
     data_table = generate_properties_datatable(
         profile_config_id,
@@ -113,7 +119,113 @@ def display_properties_table(
     pd.options.display.max_columns = None
     df = pd.DataFrame(data_table[1:], columns=data_table[0])
 
-    display(HTML(df.to_html(escape=False, index=False)))
+    html_str = df.to_html(escape=False, index=False)
+    
+    # Post-process if collapse_seeds is True
+    if collapse_seeds and not only_averages:
+        html_str = _add_collapsible_seeds(html_str, data_table[0])
+    
+    # Add styling
+    styled_html = f"""
+    <style>
+        details {{ margin: 10px 0; border-left: 3px solid #ddd; padding-left: 10px; }}
+        summary {{ cursor: pointer; font-weight: bold; user-select: none; }}
+        summary:hover {{ text-decoration: underline; }}
+    </style>
+    {html_str}
+    """
+    
+    display(HTML(styled_html))
+    
+class _RowTdParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.td_texts: list[str] = []
+        self._td_depth = 0
+        self._capture = False
+        self._current: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "td":
+            self._td_depth += 1
+            if self._td_depth == 1:
+                self._capture = True
+                self._current = []
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "td":
+            if self._td_depth == 1:
+                self.td_texts.append("".join(self._current).strip())
+                self._capture = False
+            self._td_depth -= 1
+
+    def handle_data(self, data):
+        if self._capture:
+            self._current.append(data)
+
+
+def _extract_top_level_td_texts(row: str) -> list[str]:
+    parser = _RowTdParser()
+    parser.feed(row)
+    parser.close()
+    return parser.td_texts
+
+
+def _add_collapsible_seeds(html_str: str, headers: list[str]) -> str:
+    ncols = len(headers)
+
+    prefix, sep, rest = html_str.partition("<tbody>")
+    if not sep:
+        return html_str
+
+    tbody, sep2, suffix = rest.partition("</tbody>")
+    if not sep2:
+        return html_str
+
+    rows = re.findall(r"(<tr>.*?</tr>)", tbody, flags=re.DOTALL)
+
+    def is_seed_row(row: str) -> bool:
+        cells = _extract_top_level_td_texts(row)
+        if len(cells) < 2:
+            return False
+        return bool(re.fullmatch(r"seed\d+", cells[1].strip()))
+
+    new_rows: list[str] = []
+    seed_rows: list[str] = []
+
+    def flush_seed_rows() -> None:
+        nonlocal seed_rows
+        if not seed_rows:
+            return
+        inner_table = "".join(seed_rows)
+        new_rows.append(
+            "<tr>"
+            f"<td colspan=\"{ncols}\" style=\"padding: 0; border: none;\">"
+            "<details>"
+            "<summary style=\"font-weight: bold; cursor: pointer;\">"
+            "Show individual seed results"
+            "</summary>"
+            "<table style=\"border-collapse: collapse; width: 100%;\">"
+            f"{inner_table}"
+            "</table>"
+            "</details>"
+            "</td>"
+            "</tr>"
+        )
+        seed_rows = []
+
+    for row in rows:
+        if is_seed_row(row):
+            seed_rows.append(row)
+            continue
+
+        flush_seed_rows()
+        new_rows.append(row)
+
+    flush_seed_rows()
+
+    return prefix + "<tbody>" + "".join(new_rows) + "</tbody>" + suffix
+
 
 
 def generate_properties_datatable(
