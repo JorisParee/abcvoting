@@ -24,7 +24,7 @@ def euclidean_nearest(
     profile = Profile(num_candidates)
     candidate_points = candidates_positions(num_candidates, seed)
     candidates = [(i, point) for i, point in enumerate(candidate_points)]
-    voter_points = voters_positions(num_voters,seed)
+    voter_points = voters_positions(num_voters,seed+1)
     voters: list[tuple[int, Point]] = []
     for i, voter_point in enumerate(voter_points):
         sorted_candidates = sorted(candidates, key=lambda cand: distance_2d(cand[1], voter_point), reverse=True)
@@ -46,7 +46,7 @@ def euclidean_range(
     profile = Profile(num_candidates)
     candidate_points = candidates_positions(num_candidates, seed)
     candidates = [(i, point) for i, point in enumerate(candidate_points)]
-    voter_points = voters_positions(num_voters,seed)
+    voter_points = voters_positions(num_voters,seed+1)
     voters: list[tuple[int, Point]] = []
     for i, voter_point in enumerate(voter_points):
         approvals = [vi for vi, point in filter(lambda cand: distance_2d(cand[1], voter_point) < range_x, candidates)]
@@ -80,7 +80,7 @@ def gen_uniform_square_profile(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=.2,
+        range_x=.2*6*2,
         voters_positions=uniform_square_model(),
         candidates_positions=uniform_square_model(),
     )
