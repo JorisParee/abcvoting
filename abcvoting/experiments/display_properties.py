@@ -9,7 +9,7 @@ from typing import Callable, Literal, cast
 from narwhals import Datetime
 from pyparsing import line
 
-from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
+from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_flow_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
 from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee
 from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_lottery_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig
 from abcvoting.randomized import Candidate, WeightedCandidateSet
@@ -47,6 +47,8 @@ class properties_enum(Enum):
     NINETYFIVE_PERCENT_COMMITTEE_COUNT = "ninentyfive_percent_committee_count" 
     NINETYNINE_PERCENT_COMMITTEE_COUNT = "ninetynine_percent_committee_count"
     LOTTERY_PLOTTED = "lottery_plotted"
+    PAV_VIOLIN = "pav_violin"
+
 
     #COMPARISON PROPERTIES
     FRACTIONAL_L1_DISTANCE = "fractional_l1_distance",
@@ -62,7 +64,8 @@ class properties_enum(Enum):
     CORRELATION_HEATMAP_RELATIVE_RISK = "correlation_heatmap_relative_risk"
     CORRELATION_HEATMAP_RISK_DIFFERENCE = "correlation_heatmap_risk_difference"
     CORRELATION_HEATMAP_PROBABILITY_DIFFERENCE = "correlation_heatmap_probability_difference"
-    
+    LOTTERY_FLOW_DISTANCE = "lottery_flow_distance"
+
     # Seed-level properties (not algorithm-specific)
     PROFILE_GRID = "profile_grid"
     APPROVAL_RATIOS = "approval_ratios"
@@ -80,7 +83,8 @@ comparison_properties: list[properties_enum] = [properties_enum.FRACTIONAL_L1_DI
                                                 properties_enum.FRACTIONAL_COMMITTEE_OVERLAP,
                                                 properties_enum.FRACTIONAL_COMMITTEE_OVERLAP_PLOTTED,
                                                 properties_enum.LOTTERY_OVERLAP,
-                                                properties_enum.LOTTERY_OVERLAP_PLOTTED]
+                                                properties_enum.LOTTERY_OVERLAP_PLOTTED,
+                                                properties_enum.LOTTERY_FLOW_DISTANCE]
 
     
     # Seed-level properties
@@ -178,7 +182,7 @@ def _add_collapsible_seeds(html_str: str, headers: list[str]) -> str:
     if not sep:
         return html_str
 
-    tbody, sep2, suffix = rest.partition("</tbody>")
+    tbody, sep2, suffix = rest.rpartition("</tbody>")
     if not sep2:
         return html_str
 
@@ -186,9 +190,15 @@ def _add_collapsible_seeds(html_str: str, headers: list[str]) -> str:
 
     def is_seed_row(row: str) -> bool:
         cells = _extract_top_level_td_texts(row)
-        if len(cells) < 2:
+        if len(cells) < 3:
             return False
-        return bool(re.fullmatch(r"seed\d+", cells[1].strip()))
+        return bool(re.fullmatch(r"seed\d+", cells[2].strip()))
+
+    def is_average_row(row: str) -> bool:
+        cells = _extract_top_level_td_texts(row)
+        if len(cells) < 3:
+            return False
+        return bool(re.fullmatch(r"average:\d+", cells[2].strip()))
 
     new_rows: list[str] = []
     seed_rows: list[str] = []
@@ -214,12 +224,17 @@ def _add_collapsible_seeds(html_str: str, headers: list[str]) -> str:
         )
         seed_rows = []
 
+    seeding = False
     for row in rows:
-        if is_seed_row(row):
-            seed_rows.append(row)
-            continue
+        if is_average_row(row):
+            flush_seed_rows()
+            seeding = False
 
-        flush_seed_rows()
+        if is_seed_row(row) or seeding:
+            seed_rows.append(row)
+            seeding = True
+            continue
+            
         new_rows.append(row)
 
     flush_seed_rows()
@@ -241,12 +256,12 @@ def generate_properties_datatable(
     #get all seedings for current profile and filter if set is given
     seeding_config_ids = get_input_seeding_ids_list(profile_config_id, file_name)
     if initial_seeding_config_ids is not None:
-        seeding_config_ids = list(set(seeding_config_ids) & set(initial_seeding_config_ids))
+        seeding_config_ids = list(initial_seeding_config_ids)
 
 
     committee_size_list = get_input_seeding_comm_size_list(profile_config_id=profile_config_id, input_seeding_id=None, filename=file_name)
     if initial_committee_size_list is not None:
-        committee_size_list = list(set(initial_committee_size_list))
+        committee_size_list = list(initial_committee_size_list)
         
 
     #Get all algorithms in dataset
@@ -261,11 +276,11 @@ def generate_properties_datatable(
         # else:
         #     algorithms_config_ids = list(set(algorithms_config_ids) & set(initial_algorithms_config_ids))
         if "lindahl_equilibrium" in initial_algorithms_config_ids:
-            algorithms_config_ids = [f"lindahl_equilibrium_{comm_size}" for comm_size in committee_size_list] + [alg for alg in initial_algorithms_config_ids if alg != "lindahl_equilibrium"]
+            algorithms_config_ids = [f"lindahl_equilibrium_{comm_size}" for comm_size in committee_size_list] + [alg for alg in algorithms_config_ids if alg != "lindahl_equilibrium"]
         if "ALL" in initial_algorithms_config_ids:
             algorithms_config_ids = [alg for alg in algorithms_config_ids if alg != "ALL"]
             algorithms_config_ids += algorithms_config_ids_exist
-        algorithms_config_ids = list(set(algorithms_config_ids))
+        algorithms_config_ids = list(dict.fromkeys(algorithms_config_ids))  # Remove duplicates while preserving order
     # Check if NO_ALGORITHM is in the list
     has_no_algorithm = NO_ALGORITHM in algorithms_config_ids
     
@@ -290,7 +305,6 @@ def generate_properties_datatable(
                 props = ResultProperties(
                     saved_at=datetime.now(),
                     ordered_fractional_committee=_sort_fractional_committee_by_weight(fractional_lindahl),
-                    expected_comm_size=Fraction(comm_size),
                 )
                 results[alg][seeding_config_id] = (None, props)
             elif alg in algorithms_config_ids_exist:
@@ -390,6 +404,8 @@ def generate_properties_datatable(
                             cell_result = display_x_percent_committee_weight_average(results[alg], x = .95, first=first)
                         elif previous_prop == properties_enum.NINETYNINE_PERCENT_COMMITTEE_COUNT:
                             cell_result = display_x_percent_committee_weight_average(results[alg], x = .99, first=first)
+                        elif previous_prop == properties_enum.LOTTERY_FLOW_DISTANCE:
+                            cell_result = display_lottery_flow_distance_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
 
             
                     data_table[row][col] = cell_result
@@ -423,10 +439,10 @@ def generate_properties_datatable(
                 col = 2
                 first = True
                 for alg in algorithms_config_ids:
+                    cell_result = ""
 
                     # Handle seed-level properties
                     if property in seed_level_properties:
-                        cell_result = ""
                         
                         # Display seed-level property
                         if property == properties_enum.PROFILE_GRID:
@@ -524,6 +540,8 @@ def generate_properties_datatable(
                             cell_result = display_x_percent_committee_weight(res, x = .95)
                         elif property == properties_enum.NINETYNINE_PERCENT_COMMITTEE_COUNT:
                             cell_result = display_x_percent_committee_weight(res, x = .99)
+                        elif property == properties_enum.LOTTERY_FLOW_DISTANCE:
+                            dist_obj = display_lottery_flow_distance(result1=res, result2=results[alg2][seeding_config_id][0])
 
                     if dist_obj is not None:
                         cell_result = dist_obj[0]
@@ -583,12 +601,18 @@ def display_expected_pav_score(properties: ResultProperties):
 def display_expected_pav_score_average(properteis_list: results_summary, current_alg:str, first:bool):
     return display_avg_float_value(properties_list=properteis_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.expected_PAV is None else float(prop.expected_PAV), y_axis_min= float(0), y_axis_max=True)
 
+
+
 def display_expected_committee_size(properties: ResultProperties):
-    return f"{float(properties.expected_comm_size):.3f}" if properties.expected_comm_size is not None else "-"
+    if properties.expected_comm_size is not None:
+        return f"{float(properties.expected_comm_size):.3f}"
+    if properties.ordered_fractional_committee is not None:
+        return f"{float(sum(weight for _, weight in properties.ordered_fractional_committee)):.3f}"
+    return "-"
 
 def display_expected_committee_size_average(result: results_summary, current_alg: str, first: bool):
     return display_avg_float_value(properties_list=result, current_alg=current_alg, first=first, 
-                                propgetter=lambda res, prop: None if prop.expected_comm_size is None else float(prop.expected_comm_size), y_axis_min= float(0), y_axis_max=True)
+                                propgetter=lambda res, prop: (None if prop.ordered_fractional_committee is None else float(sum(weight for _, weight in prop.ordered_fractional_committee))) if prop.expected_comm_size is None else float(prop.expected_comm_size), y_axis_min= float(0), y_axis_max=True)
 
 
 def display_avg_float_value(properties_list: results_summary, current_alg: str, first:bool, propgetter: Callable[[AlgorithmResult, ResultProperties], float | None], y_axis_min: float | bool, y_axis_max: float | bool ):
@@ -597,12 +621,14 @@ def display_avg_float_value(properties_list: results_summary, current_alg: str, 
     for algkey in properties_list.keys():
         for seedkey in properties_list[algkey].keys():
             res, props = properties_list[algkey][seedkey]
-            if props is not None and res is not None:
-                value = propgetter(res, props)
-                if value is not None:
-                    all_values.append(value)
-                    if algkey == current_alg:
-                        values.append(value)
+            try:
+                value = propgetter(res, props) #type: ignore
+            except Exception as e:
+                value = None
+            if value is not None:
+                all_values.append(value)
+                if algkey == current_alg:
+                    values.append(value)
     if isinstance(y_axis_min, float):
         min_value = y_axis_min
     elif y_axis_min:
@@ -701,6 +727,8 @@ def display_lottery_overlap(result1: AlgorithmResult, result2: AlgorithmResult |
     return (table, (overlap, shared_candidates, own_unique))
 
 
+
+
 def display_lottery_overlap_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
     avgs = ["-", "-", "-"]
     plots = ["", "", ""]
@@ -714,7 +742,14 @@ def display_lottery_overlap_average(propertylist: dict[str, dict[str, list]], al
     
     return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
 
+def display_lottery_flow_distance(result1: AlgorithmResult, result2: AlgorithmResult | None):
+    if result2 is None:
+        return ("-", None)
+    flow_distance = lottery_flow_distance(result1.lottery, result2.lottery)
+    return (f"{flow_distance:.3f}", flow_distance)
 
+def display_lottery_flow_distance_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
+    return display_comparison_floats_boxplot(propertylist=propertylist, alg1=alg1, alg2=alg2, first=first)
 
 def display_comparison_floats_boxplot(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
     all_values = []

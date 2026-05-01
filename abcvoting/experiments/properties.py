@@ -398,3 +398,60 @@ def Probability_difference(candidate1: Candidate, candidate2: Candidate, lottery
             P_ab += comm.weight
 
     return float(4*(P_ab - P_a*P_b))
+
+
+# FLOW DISTANCE CALCULATIONS -------------------------------------------------
+import gurobipy as gp
+from gurobipy import GRB
+import numpy as np
+
+def lottery_flow_distance(result1: list[WeightedCandidateSet], result2: list[WeightedCandidateSet]) -> float:
+    if result1 == result2:
+        return 0.0
+
+    weight_list1 = [float(wc.weight) for wc in result1]
+    weight_list2 = [float(wc.weight) for wc in result2]
+
+    # normalize
+    s1 = sum(weight_list1)
+    s2 = sum(weight_list2)
+
+    weight_list1 = [w / s1 for w in weight_list1]
+    weight_list2 = [w / s2 for w in weight_list2]
+
+    def _calculate_committee_distance(comm1: CandidateSet, comm2: CandidateSet) -> int:
+
+        #Nr of candidates that are in comm1 but not in comm2 + Nr of candidates that are in comm2 but not in comm1
+        #return len(comm1.symmetric_difference(comm2))
+    
+        #Nr of candidates that are in comm1 but not in comm2
+        return len(comm1.difference(comm2))
+
+
+    #calculate distances
+    distance_matrix: list[list[int]] = [ [ _calculate_committee_distance(cs.candidateSet, cs2.candidateSet) 
+                                            for cs2 in result2]
+                                        for cs in result1]
+    
+    len_1 = len(weight_list1)
+    len_2 = len(weight_list2)
+
+    model = gp.Model()
+
+    flow = model.addVars(len_1, len_2, lb=0, name="flow")
+
+    model.setObjective(
+        gp.quicksum(flow[i, j] * distance_matrix[i][j] for i in range(len_1) for j in range(len_2)),
+        GRB.MINIMIZE
+    )
+
+    for i in range(len_1):
+        model.addConstr(gp.quicksum(flow[i, j] for j in range(len_2)) == weight_list1[i])
+
+    for j in range(len_2):
+        model.addConstr(gp.quicksum(flow[i, j] for i in range(len_1)) == weight_list2[j])
+
+    model.optimize()
+
+    
+    return model.ObjVal
