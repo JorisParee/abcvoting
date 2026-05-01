@@ -423,6 +423,8 @@ def make_grouped_frac_committee_barchart(frac_committee_dict: dict[str, list[tup
     if show_y_label:
         ax.set_yticks([0,1])
     #ax.legend()
+    ax.set_ylim(bottom=0, top = 1)
+
     
     plt.tight_layout()
 
