@@ -4,9 +4,11 @@ from datetime import datetime
 from enum import Enum
 from fractions import Fraction
 from html.parser import HTMLParser
+from itertools import combinations
 from typing import Callable, Literal, cast
 
 from narwhals import Datetime
+import numpy as np
 from pyparsing import line
 
 from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_flow_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
@@ -67,6 +69,16 @@ class properties_enum(Enum):
     CORRELATION_HEATMAP_RELATIVE_RISK = "correlation_heatmap_relative_risk"
     CORRELATION_HEATMAP_RISK_DIFFERENCE = "correlation_heatmap_risk_difference"
     CORRELATION_HEATMAP_PROBABILITY_DIFFERENCE = "correlation_heatmap_probability_difference"
+    CORRELATION_SCATTER_POINTWISE_MI = "correlation_scatter_pointwise_mi"
+    CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI = "correlation_scatter_normalized_pointwise_mi"
+    CORRELATION_SCATTER_RELATIVE_RISK = "correlation_scatter_relative_risk"
+    CORRELATION_SCATTER_RISK_DIFFERENCE = "correlation_scatter_risk_difference"
+    CORRELATION_SCATTER_PROBABILITY_DIFFERENCE = "correlation_scatter_probability_difference"
+    CORRELATION_SCATTER_POINTWISE_MI_OVERLAP = "correlation_scatter_pointwise_mi_overlap"
+    CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI_OVERLAP = "correlation_scatter_normalized_pointwise_mi_overlap"
+    CORRELATION_SCATTER_RELATIVE_RISK_OVERLAP = "correlation_scatter_relative_risk_overlap"
+    CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP = "correlation_scatter_risk_difference_overlap"
+    CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP = "correlation_scatter_probability_difference_overlap"
     LOTTERY_FLOW_DISTANCE = "lottery_flow_distance"
 
     # Seed-level properties (not algorithm-specific)
@@ -75,30 +87,40 @@ class properties_enum(Enum):
     LINDAHL_EQUILIBRIUM = "lindahl_equilibrium"
     CANDIDATE_OVERLAP_MATRIX = "candidate_overlap_matrix"
     EUCLIDEAN_POSITIONS = "euclidean_positions"
-    AVERAGE_APPROVALS_PER_VOTER = "average_approvals_per_voter"
 
     EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE = "euclidean_positions_with_fractional_committee"
-    
 
-comparison_properties: list[properties_enum] = [properties_enum.FRACTIONAL_L1_DISTANCE, 
-                                                properties_enum.FRACTIONAL_L2_DISTANCE, 
-                                                properties_enum.FRACTIONAL_L1_DISTANCE_PLOTTED,
-                                                properties_enum.FRACTIONAL_L2_DISTANCE_PLOTTED,
-                                                properties_enum.FRACTIONAL_COMMITTEE_OVERLAP,
-                                                properties_enum.FRACTIONAL_COMMITTEE_OVERLAP_PLOTTED,
-                                                properties_enum.LOTTERY_OVERLAP,
-                                                properties_enum.LOTTERY_OVERLAP_PLOTTED,
-                                                properties_enum.LOTTERY_FLOW_DISTANCE]
 
-    
-    # Seed-level properties
+comparison_properties: list[properties_enum] = [
+        properties_enum.FRACTIONAL_L1_DISTANCE, 
+        properties_enum.FRACTIONAL_L2_DISTANCE, 
+        properties_enum.FRACTIONAL_L1_DISTANCE_PLOTTED,
+        properties_enum.FRACTIONAL_L2_DISTANCE_PLOTTED,
+        properties_enum.FRACTIONAL_COMMITTEE_OVERLAP,
+        properties_enum.FRACTIONAL_COMMITTEE_OVERLAP_PLOTTED,
+        properties_enum.LOTTERY_OVERLAP,
+        properties_enum.LOTTERY_OVERLAP_PLOTTED,
+        properties_enum.CORRELATION_HEATMAP_POINTWISE_MI,
+        properties_enum.CORRELATION_HEATMAP_NORMALIZED_POINTWISE_MI,
+        properties_enum.CORRELATION_HEATMAP_RELATIVE_RISK,
+        properties_enum.CORRELATION_HEATMAP_RISK_DIFFERENCE,
+        properties_enum.CORRELATION_HEATMAP_PROBABILITY_DIFFERENCE,
+        properties_enum.CORRELATION_SCATTER_POINTWISE_MI,
+        properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI,
+        properties_enum.CORRELATION_SCATTER_RELATIVE_RISK,
+        properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE,
+        properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE,
+        properties_enum.LOTTERY_FLOW_DISTANCE
+]
+
+
+# Seed-level properties
 seed_level_properties: list[properties_enum] = [
         properties_enum.PROFILE_GRID,
         properties_enum.APPROVAL_RATIOS,
         properties_enum.LINDAHL_EQUILIBRIUM,
         properties_enum.CANDIDATE_OVERLAP_MATRIX,
-        properties_enum.EUCLIDEAN_POSITIONS,
-        properties_enum.AVERAGE_APPROVALS_PER_VOTER,
+        properties_enum.EUCLIDEAN_POSITIONS
 ]
     
 
@@ -257,6 +279,7 @@ def generate_properties_datatable(
         propertie_list: list[properties_enum] = [properties_enum.EJR_PLUS_FRACTION, properties_enum.SHANNON_ENTROPY],
         only_averages:bool = False
 ):
+    print(f"generate for file {file_name}")
 
     #get all seedings for current profile and filter if set is given
     seeding_config_ids = get_input_seeding_ids_list(profile_config_id, file_name)
@@ -413,8 +436,19 @@ def generate_properties_datatable(
                             cell_result = display_x_percent_committee_weight_average(results[alg], x = .99, first=first)
                         elif previous_prop == properties_enum.LOTTERY_FLOW_DISTANCE:
                             cell_result = display_lottery_flow_distance_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
-                        elif previous_prop == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
-                            cell_result = display_average_approval_per_voter_average(profiles, first)
+                        elif previous_prop in [
+                                properties_enum.CORRELATION_SCATTER_POINTWISE_MI,
+                                properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI,
+                                properties_enum.CORRELATION_SCATTER_RELATIVE_RISK,
+                                properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE,
+                                properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE,
+                                properties_enum.CORRELATION_SCATTER_POINTWISE_MI_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_RELATIVE_RISK_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP
+                            ]:
+                            cell_result = display_candidate_pair_measure_scatter_average(results, profiles, previous_prop, alg, previous_compare_alg, first)
 
             
                     data_table[row][col] = cell_result
@@ -477,8 +511,6 @@ def generate_properties_datatable(
                             cell_result = display_euclidean_positions(
                                 seed_positions.get(seeding_config_id)
                             )
-                        elif property == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
-                            cell_result = display_average_approval_per_voter(profiles[seeding_config_id], first)
                         
                         if only_averages == False:
                             data_table[row][col] = cell_result
@@ -538,7 +570,7 @@ def generate_properties_datatable(
                         elif property == properties_enum.CORRELATION_HEATMAP_RISK_DIFFERENCE:
                             cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=RiskDifference, first=first, color_range=(-1.0, 1.0))
                         elif property == properties_enum.CORRELATION_HEATMAP_PROBABILITY_DIFFERENCE:
-                            cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=Probability_difference, first=first, color_range=(-1.0, 1.0))
+                            cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=Probability_difference, first=first, color_range=(-1.0, 1.0))  
                         elif property == properties_enum.LOTTERY_OVERLAP:
                             dist_obj = display_lottery_overlap(result1=res, result2=results[alg2][seeding_config_id][0])
                         elif property == properties_enum.LOTTERY_OVERLAP_PLOTTED:
@@ -555,6 +587,19 @@ def generate_properties_datatable(
                             cell_result = display_x_percent_committee_weight(res, x = .99)
                         elif property == properties_enum.LOTTERY_FLOW_DISTANCE:
                             dist_obj = display_lottery_flow_distance(result1=res, result2=results[alg2][seeding_config_id][0])
+                        elif previous_prop in [
+                                properties_enum.CORRELATION_SCATTER_POINTWISE_MI,
+                                properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI,
+                                properties_enum.CORRELATION_SCATTER_RELATIVE_RISK,
+                                properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE,
+                                properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE,
+                                properties_enum.CORRELATION_SCATTER_POINTWISE_MI_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_RELATIVE_RISK_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP,
+                                properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP
+                            ]:
+                            cell_result = display_candidate_pair_measure_scatter_selector(property, res, results, profiles, alg, alg2, seeding_config_id,first)
 
                     if dist_obj is not None:
                         cell_result = dist_obj[0]
@@ -607,6 +652,360 @@ def display_correlation_heatmap(result: AlgorithmResult, profile: Profile, corre
     order = profileCandidateApprovalOrder(profile)
     return make_correlation_heatmap_fig(lottery=result.lottery, correlation_index_function=correlation_func, profile=profile, candidate_order=order, show_y_label=first, color_range=color_range, center=center)
 
+
+def _candidate_pairs_from_profile(profile: Profile) -> list[tuple[Candidate, Candidate]]:
+    candidates = list(profile.candidates)
+    return list(combinations(candidates, 2))
+
+
+def _candidate_pair_coordinates(profile: Profile,
+                                candidate_pairs: list[tuple[Candidate, Candidate]],
+                                measure_x: Callable[..., float],
+                                measure_y: Callable[..., float],
+                                x_args: tuple = (),
+                                x_kwargs: dict | None = None,
+                                y_args: tuple = (),
+                                y_kwargs: dict | None = None) -> list[tuple[float, float]]:
+    x_kwargs = x_kwargs or {}
+    y_kwargs = y_kwargs or {}
+    coordinates: list[tuple[float, float]] = []
+    for c1, c2 in candidate_pairs:
+        try:
+            x_value = measure_x(c1, c2, *x_args, **x_kwargs)
+            y_value = measure_y(c1, c2, *y_args, **y_kwargs)
+            if  x_value is None or not np.isfinite(x_value) or y_value is None or not np.isfinite(y_value):
+                continue
+            coordinates.append((float(x_value), float(y_value)))
+        except Exception:
+            continue
+    return coordinates
+
+
+def _candidate_overlap_ratio(profile: Profile, c1: Candidate, c2: Candidate) -> float:
+    c1_weight = 0.0
+    c2_weight = 0.0
+    both_weight = 0.0
+    for voter in profile:
+        approved_c1 = c1 in voter.approved
+        approved_c2 = c2 in voter.approved
+        if approved_c1:
+            c1_weight += float(voter.weight)
+        if approved_c2:
+            c2_weight += float(voter.weight)
+        if approved_c1 and approved_c2:
+            both_weight += float(voter.weight)
+
+    if c1_weight == 0 or c2_weight == 0:
+        return 0.0
+    return float((both_weight / c1_weight + both_weight / c2_weight) / 2.0)
+
+
+def _make_candidate_pair_scatter_fig(coordinates: list[tuple[float, float]], x_label: str, y_label: str, show_y_axis: bool = False, show_x_axis: bool = True, figsize: tuple[int, int] = (3, 3)) -> str:
+    if not coordinates:
+        return "-"
+
+    xs, ys = zip(*coordinates)
+    fig, ax = plt.subplots(figsize=(figsize[0], figsize[1]))
+    ax.scatter(xs, ys, s=10, alpha=0.7, color="#2c7fb8")
+    x_min, x_max = min(xs), max(xs)
+    y_min, y_max = min(ys), max(ys)
+    line_min = min(x_min, y_min)
+    line_max = max(x_max, y_max)
+    ax.plot([x_min, x_max], [y_min, y_max], color="gray", linestyle="--", linewidth=0.8, alpha=0.7)
+
+    x_pad, y_pad = 0.1, 0.1
+    ax.set_xlim(x_min - x_pad, x_max + x_pad)
+    ax.set_ylim(y_min - y_pad, y_max + y_pad)
+    ax.set_xlabel(x_label, fontsize=8)
+    ax.set_ylabel(y_label, fontsize=8 if show_y_axis else 0)
+    ax.set_title("", fontsize=8)
+    if not show_x_axis:
+        ax.set_xticks([])
+    if not show_y_axis:
+        ax.set_yticks([])
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_aspect('auto')
+    plt.tight_layout()
+
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+def display_candidate_pair_measure_scatter(result: AlgorithmResult | None,
+                                           compare_result: AlgorithmResult | None,
+                                           profile: Profile | None,
+                                           measure_x: Callable[..., float],
+                                           measure_y: Callable[..., float],
+                                           x_label: str,
+                                           y_label: str,
+                                           first: bool,
+                                           x_args: tuple = (),
+                                           x_kwargs: dict | None = None,
+                                           y_args: tuple = (),
+                                           y_kwargs: dict | None = None) -> str:
+    if result is None or result.lottery is None or profile is None:
+        return "-"
+    if compare_result is not None and compare_result.lottery is None:
+        return "-"
+
+    candidate_pairs = _candidate_pairs_from_profile(profile)
+    coordinates = _candidate_pair_coordinates(
+        profile,
+        candidate_pairs,
+        measure_x,
+        measure_y,
+        x_args=x_args,
+        x_kwargs=x_kwargs,
+        y_args=y_args,
+        y_kwargs=y_kwargs,
+    )
+    return _make_candidate_pair_scatter_fig(coordinates, x_label=x_label, y_label=y_label, show_y_axis=first)
+
+
+def display_candidate_pair_measure_scatter_average(results: results_summary,
+                                                   profiles: dict[str, Profile],
+                                                   property: properties_enum,
+                                                   current_alg: str,
+                                                   compare_alg: str,
+                                                   first: bool) -> str:
+    if current_alg == NO_ALGORITHM:
+        return "-"
+
+    coords: list[tuple[float, float]] = []
+    for seeding_config_id, profile in profiles.items():
+        result = results[current_alg].get(seeding_config_id, (None, None))[0]
+        if result is None or result.lottery is None:
+            continue
+
+        compare_result = None
+        compare_result = results.get(compare_alg, {}).get(seeding_config_id, (None, None))[0]
+        if compare_result is None or compare_result.lottery is None:
+            continue
+        compare_lottery = compare_result.lottery if compare_result is not None else None
+
+        if property == properties_enum.CORRELATION_SCATTER_POINTWISE_MI:
+            measure_x = pointwiseMutualInformation
+            measure_y = pointwiseMutualInformation
+            x_args = (result.lottery,)
+            y_args = (compare_lottery,)
+            x_label = f"Pointwise MI ({current_alg})"
+            y_label = f"Pointwise MI ({compare_alg})"
+        elif property == properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI:
+            measure_x = normalized_pointwiseMutualInformation
+            measure_y = normalized_pointwiseMutualInformation
+            x_args = (result.lottery,)
+            y_args = (compare_lottery,)
+            x_label = f"Normalized PMI ({current_alg})"
+            y_label = f"Normalized PMI ({compare_alg})"
+        elif property == properties_enum.CORRELATION_SCATTER_RELATIVE_RISK:
+            measure_x = relative_risk
+            measure_y = relative_risk
+            x_args = (result.lottery,)
+            y_args = (compare_lottery,)
+            x_label = f"Relative Risk ({current_alg})"
+            y_label = f"Relative Risk ({compare_alg})"
+        elif property == properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE:
+            measure_x = RiskDifference
+            measure_y = RiskDifference
+            x_args = (result.lottery,)
+            y_args = (compare_lottery,)
+            x_label = f"Risk Difference ({current_alg})"
+            y_label = f"Risk Difference ({compare_alg})"
+        elif property == properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE:
+            measure_x = Probability_difference
+            measure_y = Probability_difference
+            x_args = (result.lottery,)
+            y_args = (compare_lottery,)
+            x_label = f"Probability Difference ({current_alg})"
+            y_label = f"Probability Difference ({compare_alg})"
+        elif property == properties_enum.CORRELATION_SCATTER_POINTWISE_MI_OVERLAP:
+            measure_x = pointwiseMutualInformation
+            measure_y = _candidate_overlap_ratio
+            x_args = (result.lottery,)
+            y_args = (profile,)
+            x_label = f"Pointwise MI ({current_alg})"
+            y_label = "Candidate overlap"
+        elif property == properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI_OVERLAP:
+            measure_x = normalized_pointwiseMutualInformation
+            measure_y = _candidate_overlap_ratio
+            x_args = (result.lottery,)
+            y_args = (profile,)
+            x_label = f"Normalized PMI ({current_alg})"
+            y_label = "Candidate overlap"
+        elif property == properties_enum.CORRELATION_SCATTER_RELATIVE_RISK_OVERLAP:
+            measure_x = relative_risk
+            measure_y = _candidate_overlap_ratio
+            x_args = (result.lottery,)
+            y_args = (profile,)
+            x_label = f"Relative Risk ({current_alg})"
+            y_label = "Candidate overlap"
+        elif property == properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP:
+            measure_x = RiskDifference
+            measure_y = _candidate_overlap_ratio
+            x_args = (result.lottery,)
+            y_args = (profile,)
+            x_label = f"Risk Difference ({current_alg})"
+            y_label = "Candidate overlap"
+        elif property == properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP:
+            measure_x = Probability_difference
+            measure_y = _candidate_overlap_ratio
+            x_args = (result.lottery,)
+            y_args = (profile,)
+            x_label = f"Probability Difference ({current_alg})"
+            y_label = "Candidate overlap"
+        else:
+            continue
+
+        candidate_pairs = _candidate_pairs_from_profile(profile)
+        coords.extend(_candidate_pair_coordinates(profile, candidate_pairs, measure_x, measure_y, x_args=x_args, y_args=y_args))
+
+    if not coords:
+        return "-"
+
+    return _make_candidate_pair_scatter_fig(coords, x_label=x_label, y_label=y_label, show_y_axis=first)
+
+def display_candidate_pair_measure_scatter_selector(property: properties_enum, res: AlgorithmResult, results: results_summary, profiles: dict[str, Profile], alg: str, alg2: str, seeding_config_id: str, first: bool) -> str:
+
+    if property == properties_enum.CORRELATION_SCATTER_POINTWISE_MI:
+        second_res = results.get(alg2, {}).get(seeding_config_id, (None, None))[0]
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=second_res,
+            profile=profiles[seeding_config_id],
+            measure_x=pointwiseMutualInformation,
+            measure_y=pointwiseMutualInformation,
+            x_label=f"Pointwise MI ({alg})",
+            y_label=f"Pointwise MI ({alg2})",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(second_res.lottery,) if second_res is not None else ()
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI:
+        second_res = results.get(alg2, {}).get(seeding_config_id, (None, None))[0]
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=second_res,
+            profile=profiles[seeding_config_id],
+            measure_x=normalized_pointwiseMutualInformation,
+            measure_y=normalized_pointwiseMutualInformation,
+            x_label=f"Normalized PMI ({alg})",
+            y_label=f"Normalized PMI ({alg2})",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(second_res.lottery,) if second_res is not None else ()
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_RELATIVE_RISK:
+        second_res = results.get(alg2, {}).get(seeding_config_id, (None, None))[0]
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=second_res,
+            profile=profiles[seeding_config_id],
+            measure_x=relative_risk,
+            measure_y=relative_risk,
+            x_label=f"Relative Risk ({alg})",
+            y_label=f"Relative Risk ({alg2})",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(second_res.lottery,) if second_res is not None else ()
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE:
+        second_res = results.get(alg2, {}).get(seeding_config_id, (None, None))[0]
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=second_res,
+            profile=profiles[seeding_config_id],
+            measure_x=RiskDifference,
+            measure_y=RiskDifference,
+            x_label=f"Risk Difference ({alg})",
+            y_label=f"Risk Difference ({alg2})",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(second_res.lottery,) if second_res is not None else ()
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE:
+        second_res = results.get(alg2, {}).get(seeding_config_id, (None, None))[0]
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=second_res,
+            profile=profiles[seeding_config_id],
+            measure_x=Probability_difference,
+            measure_y=Probability_difference,
+            x_label=f"Probability Difference ({alg})",
+            y_label=f"Probability Difference ({alg2})",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(second_res.lottery,) if second_res is not None else ()
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_POINTWISE_MI_OVERLAP:
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=None,
+            profile=profiles[seeding_config_id],
+            measure_x=pointwiseMutualInformation,
+            measure_y=_candidate_overlap_ratio,
+            x_label=f"Pointwise MI ({alg})",
+            y_label="Candidate overlap",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(profiles[seeding_config_id],)
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI_OVERLAP:
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=None,
+            profile=profiles[seeding_config_id],
+            measure_x=normalized_pointwiseMutualInformation,
+            measure_y=_candidate_overlap_ratio,
+            x_label=f"Normalized PMI ({alg})",
+            y_label="Candidate overlap",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(profiles[seeding_config_id],)
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_RELATIVE_RISK_OVERLAP:
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=None,
+            profile=profiles[seeding_config_id],
+            measure_x=relative_risk,
+            measure_y=_candidate_overlap_ratio,
+            x_label=f"Relative Risk ({alg})",
+            y_label="Candidate overlap",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(profiles[seeding_config_id],)
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP:
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=None,
+            profile=profiles[seeding_config_id],
+            measure_x=RiskDifference,
+            measure_y=_candidate_overlap_ratio,
+            x_label=f"Risk Difference ({alg})",
+            y_label="Candidate overlap",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(profiles[seeding_config_id],)
+        )
+    elif property == properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP:
+        return display_candidate_pair_measure_scatter(
+            result=res,
+            compare_result=None,
+            profile=profiles[seeding_config_id],
+            measure_x=Probability_difference,
+            measure_y=_candidate_overlap_ratio,
+            x_label=f"Probability Difference ({alg})",
+            y_label="Candidate overlap",
+            first=first,
+            x_args=(res.lottery,),
+            y_args=(profiles[seeding_config_id],)
+        )
 
 def display_expected_pav_score(properties: ResultProperties):
     return f"{float(properties.expected_PAV):.3f}" if properties.expected_PAV is not None else "-"
@@ -665,12 +1064,9 @@ def _make_pav_violin_fig(score_groups: dict[str, list[float]], y_range: tuple[fl
     # Prepare data for violin plot
     positions = list(range(1, len(score_groups) + 1))
     data_to_plot = [values for values in score_groups.values()]
-    avg = [sum(values) / len(values) if values else 0 for values in data_to_plot]
-    avg = avg[0]
-
 
     # Create violin plot
-    parts = ax.violinplot(data_to_plot, widths=0.7, showmedians=True)
+    parts = ax.violinplot(data_to_plot, widths=0.7, showmeans=False, showmedians=True)
 
     # Remove all visual clutter
     if not show_y_axis:
@@ -691,7 +1087,7 @@ def _make_pav_violin_fig(score_groups: dict[str, list[float]], y_range: tuple[fl
 
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
 
-    return f'avg: {avg:.3f}<br><img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 
 
 def display_pav_violin(result: AlgorithmResult | None, profile: Profile | None, first: bool):
@@ -703,7 +1099,7 @@ def display_pav_violin(result: AlgorithmResult | None, profile: Profile | None, 
         return "-"
 
     max_value = max(values)
-    plot_html = _make_pav_violin_fig({"PAV": values}, y_range=(0.0, max_value + 0.1), show_y_axis=True)
+    plot_html = _make_pav_violin_fig({"PAV": values}, y_range=(0.0, max_value + 0.1), show_y_axis=first)
     return plot_html
 
 
@@ -980,34 +1376,6 @@ def display_profile_grid(profile: Profile):
 def display_approval_ratios(profile: Profile):
     """Display approval ratios for each candidate."""
     return make_approval_ratios_fig(profile)
-
-def display_average_approval_per_voter(profile: Profile, plot: bool = True):
-    """Display the average approval per voter."""
-    avg_approval = sum(len(voter.approved) for vi, voter in enumerate(profile)) / len(profile) if profile else 0
-    if plot:
-        plot_html = _make_pav_violin_fig({"Average Approval": [len(voter.approved) for voter in profile]}, show_y_axis=True)
-        return f"{avg_approval:.3f}<br> {plot_html}"
-    else:
-        return f"{avg_approval:.3f}"
-    
-def display_average_approval_per_voter_average(profiles: dict[str, Profile], first: bool, plot=True):
-    values = []
-    all_values = []
-    for profile in profiles.values():
-        if profile is not None:
-            avg_approval = sum(len(voter.approved) for voter in profile) / len(profile) if profile else 0
-            for voter in profile:
-                all_values.append(len(voter.approved))
-            values.append(avg_approval)
-    if values:
-        avg = sum(values) / len(values)
-        plot_html = make_mini_boxplot_fig(values, y_range=(0, max(values)+1), show_y_axis=first)
-        if plot:
-            real_plot_html = _make_pav_violin_fig({"Average Approval": all_values}, y_range=(0, max(all_values)+1), show_y_axis=True)
-            return f"{avg:.3f}<br>{plot_html}<br>{real_plot_html}"
-        return f"{avg:.3f}<br>{plot_html}"
-    else:
-        return "-"
 
 
 def display_lindahl_equilibrium(profile_config_id: str, 
