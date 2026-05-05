@@ -101,6 +101,20 @@ def gen_overlapping_squares_profile(
         candidates_positions=overlapping_squares_model.generate_candidates,
     )
 
+def gen_asymetric_distinct_gaussians_profile(
+        num_voters:int,
+        num_candidates: int,
+        seed: int|None) -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
+    if seed is None:
+        seed = random.randint(0, 1000000)
+    return euclidean_range(
+        num_candidates=num_candidates,
+        num_voters=num_voters,
+        seed=seed,
+        range_x=.2*6,
+        voters_positions=distinct_asymmetric_gaussians_model(),
+        candidates_positions=distinct_asymmetric_gaussians_model(),
+    )
 
 
 
@@ -192,6 +206,36 @@ def asymmetric_gaussians_model(
     return generator
 
 
+def distinct_asymmetric_gaussians_model(
+    weight_majority: float = 0.7,
+    mean_majority: Point = (-2.0, 0.0),
+    mean_minority: Point = (2.0, 0.0),
+    std: float = 0.8,
+) -> PointGenerator:
+    """
+    Mixture of two Gaussians:
+    - weight_majority from majority cluster
+    - rest from minority cluster
+    """
+
+    def generator(n: int, seed: Optional[int] = None) -> list[Point]:
+        rng = _get_rng(seed)
+
+        n_majority = int(round(n * weight_majority))
+        n_minority = n - n_majority
+
+        pts_majority = _gaussian_2d(
+            rng, n_majority, mean_majority[0], mean_majority[1], std
+        )
+        pts_minority = _gaussian_2d(
+            rng, n_minority, mean_minority[0], mean_minority[1], std
+        )
+
+        points = pts_majority + pts_minority
+        rng.shuffle(points)
+        return points
+
+    return generator
 # ---------------------------
 # Overlapping Squares Model
 # ---------------------------
