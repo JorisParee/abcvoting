@@ -23,6 +23,9 @@ import plotly.io as pio
 from abcvoting.preferences import Profile
 
 import re
+import matplotlib.pyplot as plt
+import base64
+import io
 
 
 # ============================================================================
@@ -72,6 +75,7 @@ class properties_enum(Enum):
     LINDAHL_EQUILIBRIUM = "lindahl_equilibrium"
     CANDIDATE_OVERLAP_MATRIX = "candidate_overlap_matrix"
     EUCLIDEAN_POSITIONS = "euclidean_positions"
+    AVERAGE_APPROVALS_PER_VOTER = "average_approvals_per_voter"
 
     EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE = "euclidean_positions_with_fractional_committee"
     
@@ -93,7 +97,8 @@ seed_level_properties: list[properties_enum] = [
         properties_enum.APPROVAL_RATIOS,
         properties_enum.LINDAHL_EQUILIBRIUM,
         properties_enum.CANDIDATE_OVERLAP_MATRIX,
-        properties_enum.EUCLIDEAN_POSITIONS
+        properties_enum.EUCLIDEAN_POSITIONS,
+        properties_enum.AVERAGE_APPROVALS_PER_VOTER,
 ]
     
 
@@ -376,6 +381,8 @@ def generate_properties_datatable(
                             cell_result = display_expected_committee_size_average(results, alg, first, )
                         elif previous_prop == properties_enum.EXPECTED_PAV_SCORE:
                             cell_result = display_expected_pav_score_average(results, current_alg=alg, first=first)
+                        elif previous_prop == properties_enum.PAV_VIOLIN:
+                            cell_result = display_pav_violin_average(results, profiles, current_alg=alg, first=first)
                         elif previous_prop == properties_enum.PRICEABILITY_FRACTION:
                             cell_result = display_priceability_fraction_average(results, alg, first)
                         elif previous_prop == properties_enum.EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE:
@@ -406,6 +413,8 @@ def generate_properties_datatable(
                             cell_result = display_x_percent_committee_weight_average(results[alg], x = .99, first=first)
                         elif previous_prop == properties_enum.LOTTERY_FLOW_DISTANCE:
                             cell_result = display_lottery_flow_distance_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
+                        elif previous_prop == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
+                            cell_result = display_average_approval_per_voter_average(profiles, first)
 
             
                     data_table[row][col] = cell_result
@@ -468,6 +477,8 @@ def generate_properties_datatable(
                             cell_result = display_euclidean_positions(
                                 seed_positions.get(seeding_config_id)
                             )
+                        elif property == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
+                            cell_result = display_average_approval_per_voter(profiles[seeding_config_id], first)
                         
                         if only_averages == False:
                             data_table[row][col] = cell_result
@@ -499,6 +510,8 @@ def generate_properties_datatable(
                                 cell_result = display_expected_committee_size(properties )
                             elif property == properties_enum.EXPECTED_PAV_SCORE:
                                 cell_result = display_expected_pav_score(properties)
+                            elif property == properties_enum.PAV_VIOLIN:
+                                cell_result = display_pav_violin(res, profiles[seeding_config_id], first)
                             elif property == properties_enum.PRICEABILITY_FRACTION:
                                 cell_result = display_priceability_fraction(properties)
                             elif property == properties_enum.EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE:
@@ -601,6 +614,119 @@ def display_expected_pav_score(properties: ResultProperties):
 def display_expected_pav_score_average(properteis_list: results_summary, current_alg:str, first:bool):
     return display_avg_float_value(properties_list=properteis_list, current_alg=current_alg, first=first, propgetter=lambda res, prop: None if prop.expected_PAV is None else float(prop.expected_PAV), y_axis_min= float(0), y_axis_max=True)
 
+
+def _extract_pav_scores_for_lottery(result: AlgorithmResult, profile: Profile, sample_size: int = 200) -> list[float]:
+    if result is None or result.lottery is None or profile is None:
+        return []
+
+    score_weights: list[tuple[float, float]] = []
+    for weighted_committee in result.lottery:
+        try:
+            score = float(thiele_score("pav", profile, weighted_committee.candidateSet))
+        except Exception:
+            continue
+        weight = float(weighted_committee.weight)
+        if weight > 0:
+            score_weights.append((score, weight))
+
+    if not score_weights:
+        return []
+
+    total_weight = sum(weight for _, weight in score_weights)
+    if total_weight <= 0:
+        score_weights = [(score, 1.0) for score, _ in score_weights]
+        total_weight = sum(weight for _, weight in score_weights)
+
+    target_samples = max(40, min(400, len(score_weights) * 10))
+    values: list[float] = []
+    for score, weight in score_weights:
+        count = max(1, int(round(weight / total_weight * target_samples)))
+        values.extend([score] * count)
+
+    if not values:
+        values = [score for score, _ in score_weights]
+
+    return values
+
+
+def _make_pav_violin_fig(score_groups: dict[str, list[float]], y_range: tuple[float, float] | None = None, show_y_axis: bool = False, figsize: tuple[int, int] = (3, 2)) -> str:
+    if not score_groups:
+        return "-"
+
+    all_scores = [score for values in score_groups.values() for score in values if values]
+    if not all_scores:
+        return "-"
+
+    if y_range is None:
+        y_range = (0.0, max(all_scores) + 0.1)
+
+    fig, ax = plt.subplots(figsize=(figsize[0] , figsize[1]))
+
+    # Prepare data for violin plot
+    positions = list(range(1, len(score_groups) + 1))
+    data_to_plot = [values for values in score_groups.values()]
+    avg = [sum(values) / len(values) if values else 0 for values in data_to_plot]
+    avg = avg[0]
+
+
+    # Create violin plot
+    parts = ax.violinplot(data_to_plot, widths=0.7, showmedians=True)
+
+    # Remove all visual clutter
+    if not show_y_axis:
+        ax.set_yticks([])
+
+
+    # Apply shared y-axis range if provided
+    if y_range is not None:
+        ax.set_ylim(bottom=y_range[0], top=y_range[1])
+
+    plt.tight_layout()
+
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+
+    return f'avg: {avg:.3f}<br><img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+def display_pav_violin(result: AlgorithmResult | None, profile: Profile | None, first: bool):
+    if result is None or profile is None or result.lottery is None:
+        return "-"
+
+    values = _extract_pav_scores_for_lottery(result, profile)
+    if not values:
+        return "-"
+
+    max_value = max(values)
+    plot_html = _make_pav_violin_fig({"PAV": values}, y_range=(0.0, max_value + 0.1), show_y_axis=True)
+    return plot_html
+
+
+def display_pav_violin_average(results: results_summary, profiles: dict[str, Profile], current_alg: str, first: bool):
+    all_values: list[float] = []
+    current_values: list[float] = []
+
+    for alg_id, seed_map in results.items():
+        for seeding_id, (res, props) in seed_map.items():
+            if res is None or res.lottery is None or seeding_id not in profiles:
+                continue
+            values = _extract_pav_scores_for_lottery(res, profiles[seeding_id])
+            if values:
+                all_values.extend(values)
+            if alg_id == current_alg:
+                current_values.extend(values)
+
+    if not current_values:
+        return "-"
+
+    max_value = max(all_values) if all_values else max(current_values)
+    y_range = (0.0, max_value + 0.1 if max_value >= 0 else 1.0)
+    return _make_pav_violin_fig({current_alg: current_values}, y_range=y_range, show_y_axis=first)
 
 
 def display_expected_committee_size(properties: ResultProperties):
@@ -854,6 +980,34 @@ def display_profile_grid(profile: Profile):
 def display_approval_ratios(profile: Profile):
     """Display approval ratios for each candidate."""
     return make_approval_ratios_fig(profile)
+
+def display_average_approval_per_voter(profile: Profile, plot: bool = True):
+    """Display the average approval per voter."""
+    avg_approval = sum(len(voter.approved) for vi, voter in enumerate(profile)) / len(profile) if profile else 0
+    if plot:
+        plot_html = _make_pav_violin_fig({"Average Approval": [len(voter.approved) for voter in profile]}, show_y_axis=True)
+        return f"{avg_approval:.3f}<br> {plot_html}"
+    else:
+        return f"{avg_approval:.3f}"
+    
+def display_average_approval_per_voter_average(profiles: dict[str, Profile], first: bool, plot=True):
+    values = []
+    all_values = []
+    for profile in profiles.values():
+        if profile is not None:
+            avg_approval = sum(len(voter.approved) for voter in profile) / len(profile) if profile else 0
+            for voter in profile:
+                all_values.append(len(voter.approved))
+            values.append(avg_approval)
+    if values:
+        avg = sum(values) / len(values)
+        plot_html = make_mini_boxplot_fig(values, y_range=(0, max(values)+1), show_y_axis=first)
+        if plot:
+            real_plot_html = _make_pav_violin_fig({"Average Approval": all_values}, y_range=(0, max(all_values)+1), show_y_axis=True)
+            return f"{avg:.3f}<br>{plot_html}<br>{real_plot_html}"
+        return f"{avg:.3f}<br>{plot_html}"
+    else:
+        return "-"
 
 
 def display_lindahl_equilibrium(profile_config_id: str, 
