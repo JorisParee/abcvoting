@@ -224,6 +224,21 @@ def fractional_committee_shared_candidates_share(committee1: list[tuple[Candidat
         return Fraction(0)
     return Fraction(shared_abs, total_1)
 
+def fractional_committee_accepted_candidates_abs(committee1: list[tuple[Candidate, Fraction]],
+                                      committee2: list[tuple[Candidate, Fraction]]
+                                      ) -> Fraction:
+    comm1 = {cand: w for cand, w in committee1}
+    overlap = sum(comm1.get(cand, 0) for cand, w in committee2 if w > 0)
+    return Fraction(overlap)
+
+def fractional_committee_accepted_candidates_share(committee1: list[tuple[Candidate, Fraction]],
+                                      committee2: list[tuple[Candidate, Fraction]]) -> Fraction:
+    accepted_abs = fractional_committee_accepted_candidates_abs(committee1=committee1, committee2=committee2)
+    total_1 = sum(w for cand, w in committee1)
+    if total_1 == 0:
+        return Fraction(0)
+    return Fraction(accepted_abs, total_1)
+
 def fractional_committee_own_unique_abs(committee1: list[tuple[Candidate, Fraction]], 
                                       committee2: list[tuple[Candidate, Fraction]]
                                       ) -> Fraction:

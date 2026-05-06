@@ -11,7 +11,7 @@ from narwhals import Datetime
 import numpy as np
 from pyparsing import line
 
-from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_flow_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
+from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_accepted_candidates_share, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_flow_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
 from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee
 from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_lottery_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig
 from abcvoting.randomized import Candidate, WeightedCandidateSet
@@ -114,7 +114,9 @@ comparison_properties: list[properties_enum] = [
         properties_enum.CORRELATION_SCATTER_RELATIVE_RISK,
         properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE,
         properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE,
-        properties_enum.LOTTERY_FLOW_DISTANCE
+        properties_enum.LOTTERY_FLOW_DISTANCE,
+        properties_enum.FRACTIONAL_OVERLAP_2,
+        properties_enum.LOTTERY_OVERLAP_2,
 ]
 
 
@@ -430,12 +432,14 @@ def generate_properties_datatable(
                             cell_result = display_fractional_committee_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.FRACTIONAL_COMMITTEE_OVERLAP_PLOTTED:
                             cell_result = display_fractional_committee_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
+                        elif previous_prop == properties_enum.FRACTIONAL_OVERLAP_2:
+                            cell_result = display_fractional_committee_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.LOTTERY_OVERLAP:
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.LOTTERY_OVERLAP_PLOTTED:
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
-                        elif previous_prop == properties_enum.FRACTIONAL_OVERLAP_2:
-                            cell_result = display_fractional_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
+                        elif previous_prop == properties_enum.LOTTERY_OVERLAP_2:
+                            cell_result = display_lottery_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.NR_OF_COMMITTEES:
                             cell_result = display_nr_of_committees_average(results[alg], first=first)
                         elif previous_prop == properties_enum.LARGEST_COMMITTEE_WEIGHT:
@@ -496,33 +500,35 @@ def generate_properties_datatable(
 
                     # Handle seed-level properties
                     if property in seed_level_properties:
+                        if not only_averages:
+                            
                         
-                        # Display seed-level property
-                        if property == properties_enum.PROFILE_GRID:
-                            cell_result = display_profile_grid(profiles[seeding_config_id])
-                        elif property == properties_enum.APPROVAL_RATIOS:
-                            cell_result = display_approval_ratios(profiles[seeding_config_id])
-                        elif property == properties_enum.LINDAHL_EQUILIBRIUM:
-                            # Get the first committee size or skip if none
-                            comm_sizes = [cs for cs in committee_size_list]
-                            if comm_sizes:
-                                cell_result = display_lindahl_equilibrium(
-                                    profile_config_id=profile_config_id,
-                                    seeding_id=seeding_config_id,
-                                    comm_size=int(comm_sizes[0]),
-                                    profile=profiles[seeding_config_id],
-                                    file_name=file_name
+                            # Display seed-level property
+                            if property == properties_enum.PROFILE_GRID:
+                                cell_result = display_profile_grid(profiles[seeding_config_id])
+                            elif property == properties_enum.APPROVAL_RATIOS:
+                                cell_result = display_approval_ratios(profiles[seeding_config_id])
+                            elif property == properties_enum.LINDAHL_EQUILIBRIUM:
+                                # Get the first committee size or skip if none
+                                comm_sizes = [cs for cs in committee_size_list]
+                                if comm_sizes:
+                                    cell_result = display_lindahl_equilibrium(
+                                        profile_config_id=profile_config_id,
+                                        seeding_id=seeding_config_id,
+                                        comm_size=int(comm_sizes[0]),
+                                        profile=profiles[seeding_config_id],
+                                        file_name=file_name
+                                    )
+                                else:
+                                    cell_result = "-"
+                            elif property == properties_enum.CANDIDATE_OVERLAP_MATRIX:
+                                cell_result = display_candidate_overlap(profiles[seeding_config_id])
+                            elif property == properties_enum.EUCLIDEAN_POSITIONS:
+                                cell_result = display_euclidean_positions_fig(
+                                    seed_positions.get(seeding_config_id)
                                 )
-                            else:
-                                cell_result = "-"
-                        elif property == properties_enum.CANDIDATE_OVERLAP_MATRIX:
-                            cell_result = display_candidate_overlap(profiles[seeding_config_id])
-                        elif property == properties_enum.EUCLIDEAN_POSITIONS:
-                            cell_result = display_euclidean_positions_fig(
-                                seed_positions.get(seeding_config_id)
-                            )
-                        elif property == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
-                            cell_result = display_average_approvals_per_voter(profiles[seeding_config_id])
+                            elif property == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
+                                cell_result = display_average_approvals_per_voter(profiles[seeding_config_id])
                         
                         if only_averages == False:
                             data_table[row][col] = cell_result
@@ -544,22 +550,8 @@ def generate_properties_datatable(
                                 dist_obj = display_fractional_committee_overlap(properties1=properties, properties2=results[alg2][seeding_config_id][1])
                             elif property == properties_enum.FRACTIONAL_COMMITTEE_OVERLAP_PLOTTED:
                                 dist_obj = display_fractional_committee_overlap(properties1=properties, properties2=results[alg2][seeding_config_id][1], plot=True, profile=profiles[seeding_config_id])
-                            elif property == properties_enum.EJR_PLUS_FRACTION:
-                                cell_result = display_EJR_fraction(properties) 
-                            elif property == properties_enum.SHANNON_ENTROPY:
-                                cell_result = display_shannon_entropy(properties)
-                            elif property == properties_enum.FRACTIONAL_COMMITTEE:
-                                cell_result = display_fractional_committee(profiles[seeding_config_id],properties, first = first)
-                            elif property == properties_enum.EXPECTED_COMMITTEE_SIZE:
-                                cell_result = display_expected_committee_size(properties )
-                            elif property == properties_enum.EXPECTED_PAV_SCORE:
-                                cell_result = display_expected_pav_score(properties)
-                            elif property == properties_enum.PAV_VIOLIN:
-                                cell_result = display_pav_violin(res, profiles[seeding_config_id], first)
-                            elif property == properties_enum.PRICEABILITY_FRACTION:
-                                cell_result = display_priceability_fraction(properties)
-                            elif property == properties_enum.EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE:
-                                cell_result = display_euclidean_positions_with_fractional_committee(seed_positions.get(seeding_config_id), properties.ordered_fractional_committee)
+                            elif property == properties_enum.FRACTIONAL_OVERLAP_2:
+                                dist_obj = display_fractional_committee_overlap_2(properties1=properties, properties2=results[alg2][seeding_config_id][1])
                             elif property == properties_enum.FRACTIONAL_L1_DISTANCE:
                                 dist_obj = display_fractional_ln_distance(n = 1, plot = False, properteis_1= properties, properties_2=results[alg2][seeding_config_id][1])
                             elif property == properties_enum.FRACTIONAL_L2_DISTANCE:
@@ -569,49 +561,80 @@ def generate_properties_datatable(
                             elif property == properties_enum.FRACTIONAL_L2_DISTANCE_PLOTTED:
                                 dist_obj = display_fractional_ln_distance(n=2, properteis_1= properties, properties_2=results[alg2][seeding_config_id][1], plot = True, profile=profiles[seeding_config_id])
                             
+                            if not only_averages:
+
+                                if property == properties_enum.EJR_PLUS_FRACTION:
+                                    cell_result = display_EJR_fraction(properties) 
+                                elif property == properties_enum.SHANNON_ENTROPY:
+                                    cell_result = display_shannon_entropy(properties)
+                                elif property == properties_enum.FRACTIONAL_COMMITTEE:
+                                    cell_result = display_fractional_committee(profiles[seeding_config_id],properties, first = first)
+                                elif property == properties_enum.EXPECTED_COMMITTEE_SIZE:
+                                    cell_result = display_expected_committee_size(properties )
+                                elif property == properties_enum.EXPECTED_PAV_SCORE:
+                                    cell_result = display_expected_pav_score(properties)
+                                elif property == properties_enum.PAV_VIOLIN:
+                                    cell_result = display_pav_violin(res, profiles[seeding_config_id], first)
+                                elif property == properties_enum.PRICEABILITY_FRACTION:
+                                    cell_result = display_priceability_fraction(properties)
+                                elif property == properties_enum.EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE:
+                                    cell_result = display_euclidean_positions_with_fractional_committee(seed_positions.get(seeding_config_id), properties.ordered_fractional_committee)
+                                elif property == properties_enum.FRACTIONAL_L1_DISTANCE:
+                                    dist_obj = display_fractional_ln_distance(n = 1, plot = False, properteis_1= properties, properties_2=results[alg2][seeding_config_id][1])
+                                elif property == properties_enum.FRACTIONAL_L2_DISTANCE:
+                                    dist_obj = display_fractional_ln_distance(n = 2, plot = False, properteis_1= properties, properties_2=results[alg2][seeding_config_id][1])
+                                elif property == properties_enum.FRACTIONAL_L1_DISTANCE_PLOTTED:
+                                    dist_obj = display_fractional_ln_distance(n = 1, properteis_1= properties, properties_2=results[alg2][seeding_config_id][1], plot = True, profile=profiles[seeding_config_id])
+                                elif property == properties_enum.FRACTIONAL_L2_DISTANCE_PLOTTED:
+                                    dist_obj = display_fractional_ln_distance(n=2, properteis_1= properties, properties_2=results[alg2][seeding_config_id][1], plot = True, profile=profiles[seeding_config_id])
+                                
                     if res is not None:
 
-
-                    
-                        if property == properties_enum.CORRELATION_HEATMAP_POINTWISE_MI:
-                            cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=pointwiseMutualInformation, first=first)
-                        elif property == properties_enum.CORRELATION_HEATMAP_NORMALIZED_POINTWISE_MI:
-                            cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=normalized_pointwiseMutualInformation, first=first, color_range=(-1.0, 1.0))
-                        elif property == properties_enum.CORRELATION_HEATMAP_RELATIVE_RISK:
-                            cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=relative_risk, first=first, color_range=(0.0, None), center=1.0)
-                        elif property == properties_enum.CORRELATION_HEATMAP_RISK_DIFFERENCE:
-                            cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=RiskDifference, first=first, color_range=(-1.0, 1.0))
-                        elif property == properties_enum.CORRELATION_HEATMAP_PROBABILITY_DIFFERENCE:
-                            cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=Probability_difference, first=first, color_range=(-1.0, 1.0))  
-                        elif property == properties_enum.LOTTERY_OVERLAP:
+                        if property == properties_enum.LOTTERY_OVERLAP:
                             dist_obj = display_lottery_overlap(result1=res, result2=results[alg2][seeding_config_id][0])
+                        elif property == properties_enum.LOTTERY_OVERLAP_2:
+                            dist_obj = display_lottery_overlap_2(result1=res, result2=results[alg2][seeding_config_id][0])
                         elif property == properties_enum.LOTTERY_OVERLAP_PLOTTED:
                             dist_obj = display_lottery_overlap(result1=res, result2=results[alg2][seeding_config_id][0], plot=True, profile=profiles[seeding_config_id])
-                        elif property == properties_enum.NR_OF_COMMITTEES:
-                            cell_result = display_nr_of_committees(res)
-                        elif property == properties_enum.LARGEST_COMMITTEE_WEIGHT:
-                            cell_result = display_largest_committee_weight(res)
-                        elif property == properties_enum.LOTTERY_PLOTTED:
-                            cell_result = display_lottery(result1=res, profile=profiles[seeding_config_id])
-                        elif property == properties_enum.NINETYFIVE_PERCENT_COMMITTEE_COUNT:
-                            cell_result = display_x_percent_committee_weight(res, x = .95)
-                        elif property == properties_enum.NINETYNINE_PERCENT_COMMITTEE_COUNT:
-                            cell_result = display_x_percent_committee_weight(res, x = .99)
                         elif property == properties_enum.LOTTERY_FLOW_DISTANCE:
                             dist_obj = display_lottery_flow_distance(result1=res, result2=results[alg2][seeding_config_id][0])
-                        elif previous_prop in [
-                                properties_enum.CORRELATION_SCATTER_POINTWISE_MI,
-                                properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI,
-                                properties_enum.CORRELATION_SCATTER_RELATIVE_RISK,
-                                properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE,
-                                properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE,
-                                properties_enum.CORRELATION_SCATTER_POINTWISE_MI_OVERLAP,
-                                properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI_OVERLAP,
-                                properties_enum.CORRELATION_SCATTER_RELATIVE_RISK_OVERLAP,
-                                properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP,
-                                properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP
-                            ]:
-                            cell_result = display_candidate_pair_measure_scatter_selector(property, res, results, profiles, alg, alg2, seeding_config_id,first)
+
+                        if not only_averages:
+                            
+                    
+                            if property == properties_enum.CORRELATION_HEATMAP_POINTWISE_MI:
+                                cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=pointwiseMutualInformation, first=first)
+                            elif property == properties_enum.CORRELATION_HEATMAP_NORMALIZED_POINTWISE_MI:
+                                cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=normalized_pointwiseMutualInformation, first=first, color_range=(-1.0, 1.0))
+                            elif property == properties_enum.CORRELATION_HEATMAP_RELATIVE_RISK:
+                                cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=relative_risk, first=first, color_range=(0.0, None), center=1.0)
+                            elif property == properties_enum.CORRELATION_HEATMAP_RISK_DIFFERENCE:
+                                cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=RiskDifference, first=first, color_range=(-1.0, 1.0))
+                            elif property == properties_enum.CORRELATION_HEATMAP_PROBABILITY_DIFFERENCE:
+                                cell_result = display_correlation_heatmap(result=res, profile=profiles[seeding_config_id], correlation_func=Probability_difference, first=first, color_range=(-1.0, 1.0))  
+                            elif property == properties_enum.NR_OF_COMMITTEES:
+                                cell_result = display_nr_of_committees(res)
+                            elif property == properties_enum.LARGEST_COMMITTEE_WEIGHT:
+                                cell_result = display_largest_committee_weight(res)
+                            elif property == properties_enum.LOTTERY_PLOTTED:
+                                cell_result = display_lottery(result1=res, profile=profiles[seeding_config_id])
+                            elif property == properties_enum.NINETYFIVE_PERCENT_COMMITTEE_COUNT:
+                                cell_result = display_x_percent_committee_weight(res, x = .95)
+                            elif property == properties_enum.NINETYNINE_PERCENT_COMMITTEE_COUNT:
+                                cell_result = display_x_percent_committee_weight(res, x = .99)
+                            elif previous_prop in [
+                                    properties_enum.CORRELATION_SCATTER_POINTWISE_MI,
+                                    properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI,
+                                    properties_enum.CORRELATION_SCATTER_RELATIVE_RISK,
+                                    properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE,
+                                    properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE,
+                                    properties_enum.CORRELATION_SCATTER_POINTWISE_MI_OVERLAP,
+                                    properties_enum.CORRELATION_SCATTER_NORMALIZED_POINTWISE_MI_OVERLAP,
+                                    properties_enum.CORRELATION_SCATTER_RELATIVE_RISK_OVERLAP,
+                                    properties_enum.CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP,
+                                    properties_enum.CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP
+                                ]:
+                                cell_result = display_candidate_pair_measure_scatter_selector(property, res, results, profiles, alg, alg2, seeding_config_id,first)
 
                     if dist_obj is not None:
                         cell_result = dist_obj[0]
@@ -623,6 +646,8 @@ def generate_properties_datatable(
                             cell_result = "Error, none cell result"
                         data_table[row][col] = cell_result
                         col +=1
+
+
                     first = False
 
                 
@@ -1266,6 +1291,18 @@ def display_fractional_committee_overlap_average(propertylist: dict[str, dict[st
     
     return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
 
+def display_fractional_committee_overlap_2(properties1: ResultProperties, properties2: ResultProperties | None, plot: bool = False, profile: Profile | None = None):
+    if properties2 is None or properties1.ordered_fractional_committee is None or properties2.ordered_fractional_committee is None:
+        return ("-", None)
+    overlap = fractional_committee_overlap_share(properties1.ordered_fractional_committee, properties2.ordered_fractional_committee)
+    accepted_overlap = fractional_committee_accepted_candidates_share(properties1.ordered_fractional_committee, properties2.ordered_fractional_committee)
+    table = f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Accepted:</td><td>{accepted_overlap:.3f}</td></tr></table>'
+    if plot and profile:
+        order = profileCandidateApprovalOrder(profile)
+        plot_html = make_frac_committee_compare_fig(properties1.ordered_fractional_committee, properties2.ordered_fractional_committee, candidate_order=order)
+        return (f"{table}<br>{plot_html}", (overlap, accepted_overlap))
+    return (table, (overlap, accepted_overlap))
+
 def display_fractional_committee_overlap_2_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
     avgs = ["-", "-"]
     plots = ["", ""]
@@ -1275,9 +1312,9 @@ def display_fractional_committee_overlap_2_average(propertylist: dict[str, dict[
             values.append(property_per_seed[i])
         if values:
             avgs[i] = f"{sum(values)/len(values):.3f}"
-            plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first)
+            plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first, figsize=(1,1))
     
-    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
+    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:{avgs[0]}</td><td style="padding: 0 4px;">Accepted:{avgs[1]}</td></tr><tr><td>{plots[0]}</td><td>{plots[1]}</td></tr></table>'
 
 
 def display_lottery(result1: AlgorithmResult, profile: Profile):
@@ -1296,8 +1333,6 @@ def display_lottery_overlap(result1: AlgorithmResult, result2: AlgorithmResult |
         plot_html = make_lottery_overlap_fig(result1.lottery, result2.lottery, profile)
         return (f"{table}<br>{plot_html}", (overlap, shared_candidates, own_unique))
     return (table, (overlap, shared_candidates, own_unique))
-
-
 
 
 def display_lottery_overlap_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
@@ -1321,6 +1356,33 @@ def display_lottery_flow_distance(result1: AlgorithmResult, result2: AlgorithmRe
 
 def display_lottery_flow_distance_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
     return display_comparison_floats_boxplot(propertylist=propertylist, alg1=alg1, alg2=alg2, first=first)
+
+
+def display_lottery_overlap_2(result1: AlgorithmResult, result2: AlgorithmResult | None, plot: bool = False, profile: Profile | None = None):
+    if result2 is None:
+        return ("-", None)
+    overlap = lottery_flow_distance(result1.lottery, result2.lottery)
+    accepted = lottery_shared_candidates_share(result1.lottery, result2.lottery)
+    table = f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{overlap:.3f}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{accepted:.3f}</td></tr></table>'
+    if plot and profile:
+        plot_html = make_lottery_overlap_fig(result1.lottery, result2.lottery, profile)
+        return (f"{table}<br>{plot_html}", (overlap, accepted))
+    return (table, (overlap, accepted))
+
+
+def display_lottery_overlap_2_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
+    avgs = ["-", "-"]
+    plots = ["", ""]
+    for i in range(2):
+        values = []
+        for property_per_seed in propertylist[alg1][alg2]:
+            values.append(property_per_seed[i])
+        if values:
+            avgs[i] = f"{sum(values)/len(values):.3f}"
+            plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first, figsize=(1,1))
+    
+    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:{avgs[0]}</td><td style="padding: 0 4px;">Accepted:{avgs[1]}</td></tr><tr><td>{plots[0]}</td><td>{plots[1]}</td></tr></table>'
+
 
 def display_comparison_floats_boxplot(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
     all_values = []
@@ -1522,7 +1584,7 @@ def display_euclidean_positions_with_fractional_committee_average(
     if winners_only:
         all_positions_pos=([],[])
     return make_euclidean_viz_fig(
-        positions=all_positions_pos, winning_committee=all_winners_pos)
+        positions=all_positions_pos, winning_committee=all_winners_pos, figsize=(3,3))
 
 def get_winner_positions(
     positions: tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]], 

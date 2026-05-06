@@ -888,7 +888,8 @@ def make_euclidean_viz_fig(
                           positions: tuple[list[tuple[float, float]], 
                                          list[tuple[float, float]]],
                           winning_committee: list[tuple[tuple[float, float], float]] = [], 
-                          figsize: tuple[int, int] = (6, 6)):
+                          ranges: tuple[int, int, int, int] = (-3, 3, -3, 3),
+                          figsize: tuple[int, int] = (3,3)):
     """
     Visualize candidates and voters in euclidean space with proximity-based color blending.
     
@@ -912,31 +913,36 @@ def make_euclidean_viz_fig(
     """
     candidate_positions, voter_positions = positions
     
-    if not candidate_positions and not voter_positions:
+    if not candidate_positions and not voter_positions and not winning_committee:
         return "No position data available"
     
     # Extract coordinate arrays
     cand_coords = np.array(candidate_positions)
     voter_coords = np.array(voter_positions)
+    winning_coords = np.array([cand[0] for cand in winning_committee])
     
     # Get bounds for the plot
-    all_coords = np.vstack([cand_coords, voter_coords])
-    x_min, y_min = all_coords.min(axis=0)
-    x_max, y_max = all_coords.max(axis=0)
+    if ranges:
+        x_min, x_max, y_min, y_max = ranges
+    else:
+        all_coords = np.vstack([cand_coords, voter_coords, winning_coords])
+        x_min, y_min = all_coords.min(axis=0)
+        x_max, y_max = all_coords.max(axis=0)
     margin = 0.1 * max(x_max - x_min, y_max - y_min)
     
     # Create figure
     fig, ax = plt.subplots(figsize=figsize)
     
-    # Plot candidates (red)
-    ax.scatter(cand_coords[:, 0], cand_coords[:, 1], c='red', s=100, label='Candidates', zorder=3)
-    
-    ax.scatter(voter_coords[:, 0], voter_coords[:, 1], c=['green'], s=50, zorder=2)
+    if candidate_positions:
+        # Plot candidates (red)
+        ax.scatter(cand_coords[:, 0], cand_coords[:, 1], c='red', s=50, label='Candidates', zorder=3)
+    if voter_positions:
+        ax.scatter(voter_coords[:, 0], voter_coords[:, 1], c=['green'], s=25, zorder=2)
 
     for winner_pos, weight in winning_committee:
         if weight <= 0:
             continue
-        ax.scatter(winner_pos[0], winner_pos[1], c='blue', s=100* weight, zorder=4)
+        ax.scatter(winner_pos[0], winner_pos[1], c='blue', s=50* weight, zorder=4)
 
     # # Plot voters (green) with color blending
     # for voter_idx, voter_pos in voter_positions:
@@ -981,8 +987,8 @@ def make_euclidean_viz_fig(
     
     ax.set_xlabel('X', fontsize=12, fontweight='bold')
     ax.set_ylabel('Y', fontsize=12, fontweight='bold')
-    ax.set_title('Euclidean Space: Candidates (Red) and Voters (Green)', fontsize=14, fontweight='bold')
-    ax.legend()
+    # ax.set_title('Euclidean Space: Candidates (Red) and Voters (Green)', fontsize=14, fontweight='bold')
+    # ax.legend()
     ax.set_xlim(x_min - margin, x_max + margin)
     ax.set_ylim(y_min - margin, y_max + margin)
     ax.set_aspect('equal')
