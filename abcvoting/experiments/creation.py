@@ -1,13 +1,13 @@
 from fractions import Fraction
 from typing import Optional
-from abcvoting.experiments.euclidean_creation import Point, gen_overlapping_squares_profile, gen_profile_asymatric_gausian, gen_uniform_square_profile
+from abcvoting.experiments.euclidean_creation import Point, gen_asymetric_distinct_gaussians_profile, gen_overlapping_squares_profile, gen_profile_asymatric_gausian, gen_uniform_square_profile
 from abcvoting.preferences import Profile, Voter
 from prefsampling.approval import disjoint_resampling, impartial, euclidean_threshold, resampling
 from prefsampling.core.euclidean import EuclideanSpace
 from abcvoting import abcrules, misc
 from abcvoting.randomized import WeightedCandidateSet
 
-euclidean_models =["asymetric-gausian", "uniform-square", "overlapping-squares"]
+euclidean_models =["asymetric-gausian", "uniform-square", "overlapping-squares", "asymetric-distinct-gaussians"]
 
 def genEuclideanProfile(num_voters, 
                         num_candidates, 
@@ -26,6 +26,11 @@ def genEuclideanProfile(num_voters,
                                              )
     elif type == "overlapping-squares":
         return gen_overlapping_squares_profile(num_voters=num_voters, 
+                                             num_candidates=num_candidates, 
+                                             seed=seed,
+                                             )
+    elif type == "asymetric-distinct-gaussians":
+        return gen_asymetric_distinct_gaussians_profile(num_voters=num_voters, 
                                              num_candidates=num_candidates, 
                                              seed=seed,
                                              )
