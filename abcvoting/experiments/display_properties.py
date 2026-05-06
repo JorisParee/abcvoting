@@ -80,6 +80,8 @@ class properties_enum(Enum):
     CORRELATION_SCATTER_RISK_DIFFERENCE_OVERLAP = "correlation_scatter_risk_difference_overlap"
     CORRELATION_SCATTER_PROBABILITY_DIFFERENCE_OVERLAP = "correlation_scatter_probability_difference_overlap"
     LOTTERY_FLOW_DISTANCE = "lottery_flow_distance"
+    FRACTIONAL_OVERLAP_2 = "fractional_overlap_2"
+    LOTTERY_OVERLAP_2 = "lottery_overlap_2"
 
     # Seed-level properties (not algorithm-specific)
     PROFILE_GRID = "profile_grid"
@@ -87,9 +89,11 @@ class properties_enum(Enum):
     LINDAHL_EQUILIBRIUM = "lindahl_equilibrium"
     CANDIDATE_OVERLAP_MATRIX = "candidate_overlap_matrix"
     EUCLIDEAN_POSITIONS = "euclidean_positions"
+    AVERAGE_APPROVALS_PER_VOTER = "average_approvals_per_voter"
+
 
     EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE = "euclidean_positions_with_fractional_committee"
-
+    EUCLIDEAN_POSITIONS_ONLY_FRACTIONAL_COMMITTEE = "euclidean_positions_only_fractional_committee"
 
 comparison_properties: list[properties_enum] = [
         properties_enum.FRACTIONAL_L1_DISTANCE, 
@@ -308,7 +312,14 @@ def generate_properties_datatable(
         if "ALL" in initial_algorithms_config_ids:
             algorithms_config_ids = [alg for alg in algorithms_config_ids if alg != "ALL"]
             algorithms_config_ids += algorithms_config_ids_exist
+        if "SOFTMAX_ALL" in initial_algorithms_config_ids:
+            algorithms_config_ids = [alg for alg in algorithms_config_ids if alg != "SOFTMAX_ALL"]
+            algorithms_config_ids += [alg for alg in algorithms_config_ids_exist if "softmax-gl-sampling" in alg or "gjcr-sampling" in alg]
+        if "UNIFORM_ALL" in initial_algorithms_config_ids:
+            algorithms_config_ids = [alg for alg in algorithms_config_ids if alg != "UNIFORM_ALL"]
+            algorithms_config_ids += [alg for alg in algorithms_config_ids_exist if "uniform-sampling" in alg]
         algorithms_config_ids = list(dict.fromkeys(algorithms_config_ids))  # Remove duplicates while preserving order
+        algorithms_config_ids.sort(key=lambda x: (x != NO_ALGORITHM, x != "lindahl_equilibrium", x))  # Ensure NO_ALGORITHM is first if present
     # Check if NO_ALGORITHM is in the list
     has_no_algorithm = NO_ALGORITHM in algorithms_config_ids
     
@@ -378,19 +389,14 @@ def generate_properties_datatable(
                     cell_result = ""
 
                     if previous_prop == properties_enum.EUCLIDEAN_POSITIONS:
-                            cand_positions = []
-                            voter_positions = []
-                            for seed in seeding_config_ids:
-                                seed_pos= seed_positions[seed]
-                                if seed_pos is not None:
-                                    cand_positions.extend(seed_pos[0])
-                                    voter_positions.extend(seed_pos[1])
-                            cell_result = display_euclidean_positions(
-                                (cand_positions, voter_positions)
-                            )
-
+                        cell_result = display_euclidean_positions(seed_positions)
+                    if previous_prop == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
+                        cell_result = display_average_approvals_per_voter_average(profiles=profiles, first=first)
+                        
                     # Skip algorithm-specific averages for NO_ALGORITHM
                     if alg == NO_ALGORITHM:
+                        if previous_prop == properties_enum.EUCLIDEAN_POSITIONS_ONLY_FRACTIONAL_COMMITTEE:
+                            cell_result = display_euclidean_positions(seed_positions)
                         pass
                     else:                    
                     #print averages
@@ -410,6 +416,8 @@ def generate_properties_datatable(
                             cell_result = display_priceability_fraction_average(results, alg, first)
                         elif previous_prop == properties_enum.EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE:
                             cell_result = display_euclidean_positions_with_fractional_committee_average(results[alg], seed_positions, )
+                        elif previous_prop == properties_enum.EUCLIDEAN_POSITIONS_ONLY_FRACTIONAL_COMMITTEE:
+                            cell_result = display_euclidean_positions_with_fractional_committee_average(results[alg], seed_positions, winners_only=True)
                         elif previous_prop == properties_enum.FRACTIONAL_L1_DISTANCE:
                             cell_result = display_fractional_ln_distance_average(n= previous_prop, propertylist=comparison_results[previous_prop], alg1=alg, alg2=previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.FRACTIONAL_L2_DISTANCE:
@@ -426,6 +434,8 @@ def generate_properties_datatable(
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.LOTTERY_OVERLAP_PLOTTED:
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
+                        elif previous_prop == properties_enum.FRACTIONAL_OVERLAP_2:
+                            cell_result = display_fractional_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.NR_OF_COMMITTEES:
                             cell_result = display_nr_of_committees_average(results[alg], first=first)
                         elif previous_prop == properties_enum.LARGEST_COMMITTEE_WEIGHT:
@@ -508,9 +518,11 @@ def generate_properties_datatable(
                         elif property == properties_enum.CANDIDATE_OVERLAP_MATRIX:
                             cell_result = display_candidate_overlap(profiles[seeding_config_id])
                         elif property == properties_enum.EUCLIDEAN_POSITIONS:
-                            cell_result = display_euclidean_positions(
+                            cell_result = display_euclidean_positions_fig(
                                 seed_positions.get(seeding_config_id)
                             )
+                        elif property == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
+                            cell_result = display_average_approvals_per_voter(profiles[seeding_config_id])
                         
                         if only_averages == False:
                             data_table[row][col] = cell_result
@@ -1137,6 +1149,30 @@ def display_expected_committee_size_average(result: results_summary, current_alg
                                 propgetter=lambda res, prop: (None if prop.ordered_fractional_committee is None else float(sum(weight for _, weight in prop.ordered_fractional_committee))) if prop.expected_comm_size is None else float(prop.expected_comm_size), y_axis_min= float(0), y_axis_max=True)
 
 
+def display_average_approvals_per_voter_average(profiles: dict[str, Profile], first: bool = True):
+    values: list[float] = []
+    for profile in profiles.values():
+        if not profile:
+            continue
+        for voter in profile:
+            values.append(len(voter.approved))
+
+    if not values:
+        return "-"
+
+    avg = sum(values) / len(values)
+    plot_html = make_mini_boxplot_fig(values, y_range=(0, max(values) + 1), show_y_axis=first)
+    return f"{avg:.3f}<br>{plot_html}"
+
+def display_average_approvals_per_voter(profile: Profile):
+    if not profile:
+        return "-"
+    values: list[float] = [len(voter.approved) for voter in profile]
+    if not values:
+        return "-"
+    avg = sum(values) / len(values)
+    return f"{avg:.3f}"
+
 def display_avg_float_value(properties_list: results_summary, current_alg: str, first:bool, propgetter: Callable[[AlgorithmResult, ResultProperties], float | None], y_axis_min: float | bool, y_axis_max: float | bool ):
     values: list[float] = []
     all_values: list[float] = []
@@ -1221,6 +1257,19 @@ def display_fractional_committee_overlap_average(propertylist: dict[str, dict[st
     avgs = ["-", "-", "-"]
     plots = ["", "", ""]
     for i in range(3):
+        values = []
+        for property_per_seed in propertylist[alg1][alg2]:
+            values.append(property_per_seed[i])
+        if values:
+            avgs[i] = f"{sum(values)/len(values):.3f}"
+            plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first)
+    
+    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:</td><td>{avgs[0]}</td></tr><tr><td></td><td>{plots[0]}</td></tr><tr><td style="padding: 0 4px;">Shared:</td><td>{avgs[1]}</td></tr><tr><td></td><td>{plots[1]}</td></tr><tr><td style="padding: 0 4px;">Unique:</td><td>{avgs[2]}</td></tr><tr><td></td><td>{plots[2]}</td></tr></table>'
+
+def display_fractional_committee_overlap_2_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
+    avgs = ["-", "-"]
+    plots = ["", ""]
+    for i in range(2):
         values = []
         for property_per_seed in propertylist[alg1][alg2]:
             values.append(property_per_seed[i])
@@ -1407,8 +1456,19 @@ def display_candidate_overlap(profile: Profile):
     """Display the candidate overlap matrix."""
     return make_candidate_overlap_matrix_fig(profile)
 
+def display_euclidean_positions(seed_positions: dict[str, tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None]):
+    cand_positions = []
+    voter_positions = []
+    for seed in seed_positions.keys():
+        seed_pos= seed_positions[seed]
+        if seed_pos is not None:
+            cand_positions.extend(seed_pos[0])
+            voter_positions.extend(seed_pos[1])
+    return display_euclidean_positions_fig(
+        (cand_positions, voter_positions)
+    )
 
-def display_euclidean_positions(
+def display_euclidean_positions_fig(
                                positions: tuple[list[tuple[int, tuple[float, float]]], 
                                               list[tuple[int, tuple[float, float]]]] | None):
     """
@@ -1423,6 +1483,7 @@ def display_euclidean_positions(
 def display_euclidean_positions_with_fractional_committee(
     positions: tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None, 
     fractional_committee: list[tuple[int, Fraction]] | None,
+    winners_only: bool = False
 ):
     """
     Display the euclidean space visualization with fractional committee overlay.
@@ -1436,13 +1497,16 @@ def display_euclidean_positions_with_fractional_committee(
     else:
         fractional_committee_positions = get_winner_positions(positions, fractional_committee)
     try:
+        if winners_only:
+           positions=([],[])
         return display_euclidean_positions_with_fractional_committee_from_positions(positions, fractional_committee_positions)
     except Exception:
         return "-"
     
 def display_euclidean_positions_with_fractional_committee_average(
         results: dict[str, tuple[AlgorithmResult | None, ResultProperties | None]],
-        positions_per_seed: dict[str, tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None]):
+        positions_per_seed: dict[str, tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None],
+        winners_only:bool = False):
     all_winners_pos: list[tuple[tuple[float, float], float]] = []
     all_positions_pos: tuple[list[tuple[float, float]], list[tuple[float, float]]] = ([], [])
     for seed in positions_per_seed.keys():
@@ -1455,6 +1519,8 @@ def display_euclidean_positions_with_fractional_committee_average(
                 all_winners_pos.extend(winner_positions)
             all_positions_pos[0].extend([pos for _, pos in positions[0]])
             all_positions_pos[1].extend([pos for _, pos in positions[1]])
+    if winners_only:
+        all_positions_pos=([],[])
     return make_euclidean_viz_fig(
         positions=all_positions_pos, winning_committee=all_winners_pos)
 

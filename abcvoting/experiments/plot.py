@@ -912,7 +912,7 @@ def make_euclidean_viz_fig(
     """
     candidate_positions, voter_positions = positions
     
-    if not candidate_positions or not voter_positions:
+    if not candidate_positions and not voter_positions:
         return "No position data available"
     
     # Extract coordinate arrays
