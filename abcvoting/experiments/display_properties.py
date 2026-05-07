@@ -12,7 +12,7 @@ import numpy as np
 from pyparsing import line
 
 from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_accepted_candidates_share, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_flow_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
-from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_profile, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee
+from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_file, load_portioning_rule_fractional_committee_from_data, load_profile, load_profile_from_data, load_profile_positions_from_data, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee, load_result_with_properties_from_data
 from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_lottery_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig
 from abcvoting.randomized import Candidate, WeightedCandidateSet
 from abcvoting.scores import thiele_score
@@ -336,9 +336,11 @@ def generate_properties_datatable(
     profiles: dict[str, Profile] = {}
     seed_positions: dict[str, tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None] = {}
     
+    data = load_file(file_name)
+
     for seeding_config_id in seeding_config_ids:
-        profiles[seeding_config_id] = load_profile(profile_config_id, seeding_config_id, file_name)
-        seed_positions[seeding_config_id] = load_profile_positions(profile_config_id, seeding_config_id, file_name)
+        profiles[seeding_config_id] = load_profile_from_data(data=data, profile_config_id= profile_config_id, input_seeding_id=seeding_config_id,filename= file_name)
+        seed_positions[seeding_config_id] = load_profile_positions_from_data(data=data,profile_config_id=profile_config_id,input_seeding_id= seeding_config_id,filename= file_name)
         
         for alg in algorithms_config_ids:
             if alg == NO_ALGORITHM:
@@ -346,14 +348,14 @@ def generate_properties_datatable(
                 results[alg][seeding_config_id] = (None, None)
             elif alg.startswith("lindahl_equilibrium"):
                 comm_size = int(alg.split("_")[-1])
-                fractional_lindahl = load_portioning_rule_fractional_committee(profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, filename=file_name, rule_name="lindahl_equilibrium", comm_size=comm_size)
+                fractional_lindahl = load_portioning_rule_fractional_committee_from_data(data=data,profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, filename=file_name, rule_name="lindahl_equilibrium", comm_size=comm_size)
                 props = ResultProperties(
                     saved_at=datetime.now(),
                     ordered_fractional_committee=_sort_fractional_committee_by_weight(fractional_lindahl),
                 )
                 results[alg][seeding_config_id] = (None, props)
             elif alg in algorithms_config_ids_exist:
-                result, properties = load_result_with_properties(profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, algorithm_result_id=alg, filename=file_name)
+                result, properties = load_result_with_properties_from_data(data=data,profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, algorithm_result_id=alg, filename=file_name)
                 results[alg][seeding_config_id] = (result, properties)
             else:
                 results[alg][seeding_config_id] = (None, None)
