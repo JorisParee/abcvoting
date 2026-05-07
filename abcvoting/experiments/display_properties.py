@@ -82,6 +82,8 @@ class properties_enum(Enum):
     LOTTERY_FLOW_DISTANCE = "lottery_flow_distance"
     FRACTIONAL_OVERLAP_2 = "fractional_overlap_2"
     LOTTERY_OVERLAP_2 = "lottery_overlap_2"
+    FRACTIONAL_OVERLAP_2_SIMPLE = "fractional_overlap_2_simple"
+    LOTTERY_OVERLAP_2_SIMPLE = "lottery_overlap_2_simple"
 
     # Seed-level properties (not algorithm-specific)
     PROFILE_GRID = "profile_grid"
@@ -117,6 +119,8 @@ comparison_properties: list[properties_enum] = [
         properties_enum.LOTTERY_FLOW_DISTANCE,
         properties_enum.FRACTIONAL_OVERLAP_2,
         properties_enum.LOTTERY_OVERLAP_2,
+        properties_enum.FRACTIONAL_OVERLAP_2_SIMPLE,
+        properties_enum.LOTTERY_OVERLAP_2_SIMPLE,
 ]
 
 
@@ -445,12 +449,16 @@ def generate_properties_datatable(
                             cell_result = display_fractional_committee_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.FRACTIONAL_OVERLAP_2:
                             cell_result = display_fractional_committee_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
+                        elif previous_prop == properties_enum.FRACTIONAL_OVERLAP_2_SIMPLE:
+                            cell_result = display_fractional_committee_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first,graphs=False)
                         elif previous_prop == properties_enum.LOTTERY_OVERLAP:
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.LOTTERY_OVERLAP_PLOTTED:
                             cell_result = display_lottery_overlap_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.LOTTERY_OVERLAP_2:
                             cell_result = display_lottery_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first)
+                        elif previous_prop == properties_enum.LOTTERY_OVERLAP_2_SIMPLE:
+                            cell_result = display_lottery_overlap_2_average(comparison_results[previous_prop], alg, previous_compare_alg, first=first,graph=False)
                         elif previous_prop == properties_enum.NR_OF_COMMITTEES:
                             cell_result = display_nr_of_committees_average(results[alg], first=first)
                         elif previous_prop == properties_enum.LARGEST_COMMITTEE_WEIGHT:
@@ -564,6 +572,8 @@ def generate_properties_datatable(
                                 dist_obj = display_fractional_committee_overlap(properties1=properties, properties2=results[alg2][seeding_config_id][1], plot=True, profile=profiles[seeding_config_id])
                             elif property == properties_enum.FRACTIONAL_OVERLAP_2:
                                 dist_obj = display_fractional_committee_overlap_2(properties1=properties, properties2=results[alg2][seeding_config_id][1])
+                            elif property == properties_enum.FRACTIONAL_OVERLAP_2_SIMPLE:
+                                dist_obj = display_fractional_committee_overlap_2(properties1=properties, properties2=results[alg2][seeding_config_id][1], plot=False)
                             elif property == properties_enum.FRACTIONAL_L1_DISTANCE:
                                 dist_obj = display_fractional_ln_distance(n = 1, plot = False, properteis_1= properties, properties_2=results[alg2][seeding_config_id][1])
                             elif property == properties_enum.FRACTIONAL_L2_DISTANCE:
@@ -606,6 +616,8 @@ def generate_properties_datatable(
                             dist_obj = display_lottery_overlap(result1=res, result2=results[alg2][seeding_config_id][0])
                         elif property == properties_enum.LOTTERY_OVERLAP_2:
                             dist_obj = display_lottery_overlap_2(result1=res, result2=results[alg2][seeding_config_id][0])
+                        elif property == properties_enum.LOTTERY_OVERLAP_2_SIMPLE:
+                            dist_obj = display_lottery_overlap_2(result1=res, result2=results[alg2][seeding_config_id][0], plot=False)
                         elif property == properties_enum.LOTTERY_OVERLAP_PLOTTED:
                             dist_obj = display_lottery_overlap(result1=res, result2=results[alg2][seeding_config_id][0], plot=True, profile=profiles[seeding_config_id])
                         elif property == properties_enum.LOTTERY_FLOW_DISTANCE:
@@ -1315,7 +1327,7 @@ def display_fractional_committee_overlap_2(properties1: ResultProperties, proper
         return (f"{table}<br>{plot_html}", (overlap, accepted_overlap))
     return (table, (overlap, accepted_overlap))
 
-def display_fractional_committee_overlap_2_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
+def display_fractional_committee_overlap_2_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool,graphs:bool=True):
     avgs = ["-", "-"]
     plots = ["", ""]
     for i in range(2):
@@ -1324,10 +1336,12 @@ def display_fractional_committee_overlap_2_average(propertylist: dict[str, dict[
             values.append(property_per_seed[i])
         if values:
             avgs[i] = f"{sum(values)/len(values):.3f}"
-            plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first, figsize=(1,1))
-    
-    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:{avgs[0]}</td><td style="padding: 0 4px;">Accepted:{avgs[1]}</td></tr><tr><td>{plots[0]}</td><td>{plots[1]}</td></tr></table>'
-
+            if graphs:
+                plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first, figsize=(1,1))
+    if graphs:
+        return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:{avgs[0]}</td><td style="padding: 0 4px;">Accepted:{avgs[1]}</td></tr><tr><td>{plots[0]}</td><td>{plots[1]}</td></tr></table>'
+    else:
+        return f'{avgs[0]} - {avgs[1]}'
 
 def display_lottery(result1: AlgorithmResult, profile: Profile):
     plot_html = make_lottery_fig(result1.lottery, profile)
@@ -1382,7 +1396,7 @@ def display_lottery_overlap_2(result1: AlgorithmResult, result2: AlgorithmResult
     return (table, (overlap, accepted))
 
 
-def display_lottery_overlap_2_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
+def display_lottery_overlap_2_average(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool, graph:bool=True):
     avgs = ["-", "-"]
     plots = ["", ""]
     for i in range(2):
@@ -1391,10 +1405,12 @@ def display_lottery_overlap_2_average(propertylist: dict[str, dict[str, list]], 
             values.append(property_per_seed[i])
         if values:
             avgs[i] = f"{sum(values)/len(values):.3f}"
-            plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first, figsize=(1,1))
-    
-    return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:{avgs[0]}</td><td style="padding: 0 4px;">Accepted:{avgs[1]}</td></tr><tr><td>{plots[0]}</td><td>{plots[1]}</td></tr></table>'
-
+            if graph:
+                plots[i] = make_mini_boxplot_fig(values, y_range=(0,1), show_y_axis=first, figsize=(1,1))
+    if graph:
+        return f'<table style="border-collapse: collapse; margin-left: auto;"><tr><td style="padding: 0 4px;">Overlap:{avgs[0]}</td><td style="padding: 0 4px;">Accepted:{avgs[1]}</td></tr><tr><td>{plots[0]}</td><td>{plots[1]}</td></tr></table>'
+    else:
+        return f'{avgs[0]} - {avgs[1]}'
 
 def display_comparison_floats_boxplot(propertylist: dict[str, dict[str, list]], alg1:str, alg2:str, first:bool):
     all_values = []

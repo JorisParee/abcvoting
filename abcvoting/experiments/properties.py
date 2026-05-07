@@ -452,6 +452,7 @@ def lottery_flow_distance(result1: list[WeightedCandidateSet], result2: list[Wei
     len_2 = len(weight_list2)
 
     model = gp.Model()
+    model.setParam('OutputFlag',0)
 
     flow = model.addVars(len_1, len_2, lb=0, name="flow")
 
