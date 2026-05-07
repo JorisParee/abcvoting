@@ -141,7 +141,8 @@ def display_properties_table(
         committee_size_list: list[str] | None = None,
         propertie_list: list[properties_enum] = [properties_enum.EJR_PLUS_FRACTION, properties_enum.SHANNON_ENTROPY],
         only_averages: bool = False,
-        collapse_seeds: bool = False):
+        collapse_seeds: bool = False,
+        print_header:bool = True):
 
     data_table = generate_properties_datatable(
         profile_config_id,
@@ -150,7 +151,8 @@ def display_properties_table(
         initial_algorithms_config_ids,
         committee_size_list,
         propertie_list,
-        only_averages
+        only_averages,
+        display_header=print_header
     )
 
     pd.options.display.max_columns = None
@@ -283,9 +285,11 @@ def generate_properties_datatable(
         initial_algorithms_config_ids: list[str] | None = None,
         initial_committee_size_list: list[str] | None = None,
         propertie_list: list[properties_enum] = [properties_enum.EJR_PLUS_FRACTION, properties_enum.SHANNON_ENTROPY],
-        only_averages:bool = False
+        only_averages:bool = False,
+        display_header:bool = True,
+        print_progress:bool = False,
 ):
-    print(f"generate for file {file_name}")
+    print(f"table for profile {profile_config_id} with comm_sizes {initial_committee_size_list} from file {file_name} with algorithm_request {initial_algorithms_config_ids}")
 
     #get all seedings for current profile and filter if set is given
     seeding_config_ids = get_input_seeding_ids_list(profile_config_id, file_name)
@@ -356,11 +360,16 @@ def generate_properties_datatable(
 
     #initialize
     nr_columns = len(algorithms_config_ids)+2
-    columns = ["property", "seeding"] + algorithms_config_ids
+    row = 0
+    data_table:list[list[str]] = []
 
-    data_table:list[list[str]] = [columns]
+    if display_header:
+        columns = ["property", "seeding"] + algorithms_config_ids
+
+        data_table.append(columns)
+        row += 1
+
     data_table.append([""]*nr_columns)
-    row = 1
   
     #keep record of all encountered properties
     previous_prop: properties_enum| Literal["final_avg"] | None = None
@@ -468,7 +477,8 @@ def generate_properties_datatable(
                     data_table[row][col] = cell_result
                     col +=1
                     first = False
-            print(f"Finished datatable generation for property {previous_prop}")
+            if print_progress:
+                print(f"Finished datatable generation for property {previous_prop}")
             previous_prop = property 
             previous_compare_alg = alg2
 
@@ -1481,7 +1491,7 @@ def display_x_percent_committee_weight_average(result: dict[str, tuple[Algorithm
 
 def display_profile_grid(profile: Profile):
     """Display the approval profile as a heatmap grid."""
-    return make_approval_profile_fig(profile)
+    return make_approval_profile_fig(profile, figsize=(5,3))
 
 
 def display_approval_ratios(profile: Profile):
