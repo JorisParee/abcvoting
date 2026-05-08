@@ -387,7 +387,7 @@ def gen_n_inputs_and_save_from_config(
     number_of_runs,
     file_name: str = DEFAULT_FILENAME,
 ):
-    return gen_n_inputs_and_save(
+    return gen_n_inputs_and_save_batch(
         num_voters=config.num_voters,
         num_candidates=config.num_candidates,
         gen_algorithm=config.gen_algorithm, 
@@ -415,13 +415,57 @@ def gen_n_inputs_and_save(
     return response
 
 
+def gen_n_inputs_and_save_batch(
+    num_voters: int,
+    num_candidates: int,
+    gen_algorithm: str,
+    number_of_runs: int,
+    filename: str = DEFAULT_FILENAME,
+) -> list[tuple[str, str]]:
+    """
+    Generate multiple random profiles and save them in batch (load once, save once).
+    
+    Args:
+        num_voters: Number of voters in the profile
+        num_candidates: Number of candidates in the profile
+        gen_algorithm: Algorithm to use for generation
+        number_of_runs: Number of seeds to generate
+        filename: File to save to
+        
+    Returns:
+        List of (profile_config_id, input_seeding_id) tuples
+    """
+    init_file(filename)
+    data = load_file(filename)
+    
+    response = []
+    for x in range(number_of_runs):
+        result = gen_input_and_save(
+            num_voters=num_voters,
+            num_candidates=num_candidates,
+            gen_algorithm=gen_algorithm,
+            seed=x,
+            filename=filename,
+            data=data,
+        )
+        if len(result) == 3:
+            profile_config_id, input_seeding_id, data = result
+        else:
+            profile_config_id, input_seeding_id = result
+        response.append((profile_config_id, input_seeding_id))
+    
+    save_to_file(filename, data)
+    return response
+
+
 def gen_input_and_save(
     num_voters: int,
     num_candidates: int,
     gen_algorithm: str,
     seed: int | None = None,
     filename: str = DEFAULT_FILENAME,
-) -> tuple[str, str]:
+    data: StoredExperimentData | None = None,
+) -> tuple[str, str] | tuple[str, str, StoredExperimentData]:
     """
     Generate a random profile and save it to file.
     
@@ -431,9 +475,10 @@ def gen_input_and_save(
         gen_algorithm: Algorithm to use for generation
         seed: Random seed; generated if not provided
         filename: File to save to
+        data: Optional pre-loaded data dict; if provided, updates it and returns it without saving
         
     Returns:
-        Tuple of (profile_config_id, input_seeding_id)
+        Tuple of (profile_config_id, input_seeding_id) or (profile_config_id, input_seeding_id, data) if data provided
     """
     if seed is None:
         seed = random.randint(0, 1000000)
@@ -460,6 +505,7 @@ def gen_input_and_save(
         gen_algorithm=gen_algorithm,
         positions=positions,
         filename=filename,
+        data=data,
     )
 
 
@@ -469,7 +515,8 @@ def save_input(
     gen_algorithm: str,
     positions: tuple[list[tuple[int, Point]], list[tuple[int, Point]]]|None = None,
     filename: str = DEFAULT_FILENAME,
-) -> tuple[str, str]:
+    data: StoredExperimentData | None = None,
+) -> tuple[str, str] | tuple[str, str, StoredExperimentData]:
     """
     Save a profile to file.
     
@@ -478,9 +525,10 @@ def save_input(
         profile_gen_seed: Seed used to generate the profile
         gen_algorithm: Algorithm used for generation
         filename: File to save to
+        data: Optional pre-loaded data dict; if provided, updates it and returns it without saving
         
     Returns:
-        Tuple of (profile_config_id, input_seeding_id)
+        Tuple of (profile_config_id, input_seeding_id) or (profile_config_id, input_seeding_id, data) if data provided
     """
     profile_config_id = (
         f"profile_alg{gen_algorithm}cand{len(input.candidates)}"
@@ -504,8 +552,9 @@ def save_input(
         "comm_size": {},
     }
 
-    init_file(filename)
-    data = load_file(filename)
+    if data is None:
+        init_file(filename)
+        data = load_file(filename)
 
     profile_config = data.setdefault(profile_config_id, profile_metadata)
     if INPUT_SEEDINGS_KEY not in profile_config:
@@ -519,9 +568,12 @@ def save_input(
         )
 
     seedings[input_seeding_id] = seeded_input
-    save_to_file(filename, data)
-
-    return profile_config_id, input_seeding_id
+    
+    if data is None:
+        save_to_file(filename, data)
+        return profile_config_id, input_seeding_id
+    else:
+        return profile_config_id, input_seeding_id, data
 
 
 # ============================================================================
@@ -533,7 +585,8 @@ def run_algorithm_and_save_from_config(
         input_seeding_id:str,
         config: AlgorithmResultMetadata,
         file_name:str,
-) -> str:
+        data: StoredExperimentData | None = None,
+) -> str | tuple[str, StoredExperimentData]:
     return run_algorithm_and_save(
         input_config_id=input_config_id,
         alg=config.algorithm_name,
@@ -542,6 +595,7 @@ def run_algorithm_and_save_from_config(
         seed=config.algorithm_seed,
         exhaustive=config.exhaustive,
         filename=file_name,
+        data=data,
     )
 
 def run_algorithm_and_save(
@@ -552,7 +606,8 @@ def run_algorithm_and_save(
     seed: int | None = None,
     exhaustive: bool = True,
     filename: str = DEFAULT_FILENAME,
-) -> str:
+    data: StoredExperimentData | None = None,
+) -> str | tuple[str, StoredExperimentData]:
     """
     Run an algorithm on a seeded input and save the result.
     
@@ -564,9 +619,10 @@ def run_algorithm_and_save(
         seed: Random seed for algorithm; generated if not provided
         exhaustive: Whether to use exhaustive search
         filename: File to save to
+        data: Optional pre-loaded data dict; if provided, updates it and returns it without saving
         
     Returns:
-        algorithm_result_id
+        algorithm_result_id or (algorithm_result_id, data) if data provided
     """
     if seed is None:
         seed = random.randint(0, 1000000)
@@ -574,10 +630,10 @@ def run_algorithm_and_save(
     if exhaustive:
         seed = 0  # Use fixed seed for exhaustive runs to avoid confusion
 
-
-    profile: Profile = load_profile(
+    profile: Profile = load_profile_from_data(
         profile_config_id=input_config_id,
         input_seeding_id=input_seeding_id,
+        data=data if data is not None else load_file(filename),
         filename=filename,
     )
 
@@ -598,81 +654,47 @@ def run_algorithm_and_save(
         profile_config_id=input_config_id,
         input_seeding_id=input_seeding_id,
         filename=filename,
+        data=data,
     )
 
 
-def run_algorithm_for_all_seeds_and_save(
+def run_algorithms_and_save_batch(
     input_config_id: str,
-    alg: str,
-    comm_size: int,
-    input_seeding_id_array: list[str] | None = None,
-    seed: int | None = None,
-    exhaustive: bool = True,
+    input_seeding_id: str,
+    configs: list[AlgorithmResultMetadata],
     filename: str = DEFAULT_FILENAME,
 ) -> list[str]:
     """
-    Run an algorithm on all seeded inputs for a profile and save results.
+    Run multiple algorithms on a seeded input and save the results in batch.
     
     Args:
         input_config_id: Profile configuration ID
-        alg: Algorithm name
-        comm_size: Committee size
-        input_seeding_id_array: Seeding IDs to process; all if None
-        seed: Random seed for algorithm; generated if not provided
-        exhaustive: Whether to use exhaustive search
+        input_seeding_id: Seeding ID for the input
+        configs: List of algorithm configurations
         filename: File to save to
         
     Returns:
         List of algorithm_result_ids
     """
+    init_file(filename)
     data = load_file(filename)
-
-    try:
-        profile_config = _get_profile_config(data, input_config_id)
-        input_seedings = profile_config[INPUT_SEEDINGS_KEY]
-    except KeyError as exc:
-        print(f"Processing failed because of missing metadata: {exc}")
-        return []
-
-
-    if seed is None:
-        seed = random.randint(0, 1000000)
-
-    if exhaustive:
-        seed = 0  # Use fixed seed for exhaustive runs to avoid confusion
-
-
-    if input_seeding_id_array is None:
-        input_seeding_id_array = list(input_seedings.keys())
-
+    
     result_ids = []
-    for input_seeding_id in input_seeding_id_array:
-        profile: Profile = load_profile(
-            profile_config_id=input_config_id,
+    for config in configs:
+        result = run_algorithm_and_save_from_config(
+            input_config_id=input_config_id,
             input_seeding_id=input_seeding_id,
-            filename=filename,
+            config=config,
+            file_name=filename,
+            data=data,
         )
-
-        result: list[WeightedCandidateSet] = genResult(
-            profile=profile,
-            committee_size=comm_size,
-            rule_id=alg,
-            seed=seed,
-            exhaustive=exhaustive,
-        )
-
-        result_id = save_result(
-            result=result,
-            algorithm_seed=seed,
-            algorithm_name=alg,
-            comm_size=comm_size,
-            exhaustive=exhaustive,
-            profile_config_id=input_config_id,
-            input_seeding_id=input_seeding_id,
-            filename=filename,
-        )
-        result_ids.append(result_id)
-
+        if isinstance(result, tuple):
+            alg_result_id, data = result
+        else:
+            alg_result_id = result
+        result_ids.append(alg_result_id)
+    
+    save_to_file(filename, data)
     return result_ids
 
 
@@ -685,7 +707,8 @@ def save_result(
     profile_config_id: str,
     input_seeding_id: str,
     filename: str = DEFAULT_FILENAME,
-) -> str:
+    data: StoredExperimentData | None = None,
+) -> str | tuple[str, StoredExperimentData]:
     """
     Save an algorithm result to file.
     
@@ -698,9 +721,10 @@ def save_result(
         profile_config_id: Profile configuration ID
         input_seeding_id: Seeding ID for the input
         filename: File to save to
+        data: Optional pre-loaded data dict; if provided, updates it and returns it without saving
         
     Returns:
-        algorithm_result_id
+        algorithm_result_id or (algorithm_result_id, data) if data provided
     """
 
     algorithm_result_id = (
@@ -720,8 +744,9 @@ def save_result(
         "lottery": serialize_weighted_candidate_sets_list(result),
     }
 
-    init_file(filename)
-    data = load_file(filename)
+    if data is None:
+        init_file(filename)
+        data = load_file(filename)
 
     try:
         profile_config = _get_profile_config(data, profile_config_id)
@@ -737,8 +762,12 @@ def save_result(
         )
 
     algorithm_results[algorithm_result_id] = result_record
-    save_to_file(filename, data)
-    return algorithm_result_id
+    
+    if data is None:
+        save_to_file(filename, data)
+        return algorithm_result_id
+    else:
+        return algorithm_result_id, data
 
 def gen_protioning_rules_and_save(
     profile_config_id: str,
@@ -811,6 +840,7 @@ def gen_result_properties_and_save(
     input_seeding_id: str,
     algorithm_result_id: str,
     filename: str = DEFAULT_FILENAME,
+    data: StoredExperimentData | None = None,
 ):
     """
     Compute properties for an algorithm result and save them.
@@ -820,19 +850,22 @@ def gen_result_properties_and_save(
         input_seeding_id: Seeding ID for the input
         algorithm_result_id: Algorithm result ID
         filename: File to save to
+        data: Optional pre-loaded data dict; if provided, updates it and returns it without saving
         
     Returns:
-        True if successful, False otherwise
+        None or data if data provided
     """
-    profile = load_profile(
+    profile = load_profile_from_data(
         profile_config_id=profile_config_id,
         input_seeding_id=input_seeding_id,
+        data=data if data is not None else load_file(filename),
         filename=filename,
     )
-    result = load_result(
+    result = load_result_from_data(
         profile_config_id=profile_config_id,
         input_seeding_id=input_seeding_id,
         algorithm_result_id=algorithm_result_id,
+        data=data if data is not None else load_file(filename),
         filename=filename,
     )
 
@@ -859,7 +892,53 @@ def gen_result_properties_and_save(
         input_seeding_id=input_seeding_id,
         algorithm_result_id=algorithm_result_id,
         filename=filename,
+        data=data,
     )
+
+
+def run_algorithms_and_gen_properties_batch(
+    input_config_id: str,
+    input_seeding_id: str,
+    configs: list[AlgorithmResultMetadata],
+    filename: str = DEFAULT_FILENAME,
+):
+    """
+    Run multiple algorithms on a seeded input, compute their properties, and save everything in batch.
+    
+    Args:
+        input_config_id: Profile configuration ID
+        input_seeding_id: Seeding ID for the input
+        configs: List of algorithm configurations
+        filename: File to save to
+    """
+    init_file(filename)
+    data = load_file(filename)
+    
+    algorithm_result_ids = []
+    for config in configs:
+        result = run_algorithm_and_save_from_config(
+            input_config_id=input_config_id,
+            input_seeding_id=input_seeding_id,
+            config=config,
+            file_name=filename,
+            data=data,
+        )
+        if isinstance(result, tuple):
+            alg_result_id, data = result
+        else:
+            alg_result_id = result
+        algorithm_result_ids.append(alg_result_id)
+    
+    for algorithm_result_id in algorithm_result_ids:
+        data = gen_result_properties_and_save(
+            profile_config_id=input_config_id,
+            input_seeding_id=input_seeding_id,
+            algorithm_result_id=algorithm_result_id,
+            filename=filename,
+            data=data,
+        )
+    
+    save_to_file(filename, data)
 
 
 def save_result_properties(
@@ -868,6 +947,7 @@ def save_result_properties(
     input_seeding_id: str,
     algorithm_result_id: str,
     filename: str = DEFAULT_FILENAME,
+    data: StoredExperimentData | None = None,
 ):
     """
     Save properties for an algorithm result.
@@ -878,12 +958,14 @@ def save_result_properties(
         input_seeding_id: Seeding ID for the input
         algorithm_result_id: Algorithm result ID
         filename: File to save to
+        data: Optional pre-loaded data dict; if provided, updates it and returns it without saving
         
     Returns:
-        True if successful, False otherwise
+        None or data if data provided
     """
-    init_file(filename)
-    data = load_file(filename)
+    if data is None:
+        init_file(filename)
+        data = load_file(filename)
 
     try:
         profile_config = _get_profile_config(data, profile_config_id)
@@ -894,8 +976,11 @@ def save_result_properties(
         raise ValueError(f"Saving result properties failed because of missing metadata: {exc}")
 
     algorithm_result["properties"] = result_properties
-    save_to_file(filename, data)
-    return
+    
+    if data is None:
+        save_to_file(filename, data)
+    else:
+        return data
 
 
 
@@ -1273,7 +1358,7 @@ def get_input_seeding_ids_list(
         List of seeding IDs
     """
     data = load_file(filename)
-    return get_input_seeding_ids_list(
+    return get_input_seeding_ids_list_from_data(
         profile_config_id=profile_config_id,
         filename=filename,
         data=data,
