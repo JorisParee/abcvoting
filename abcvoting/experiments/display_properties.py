@@ -12,7 +12,7 @@ import numpy as np
 from pyparsing import line
 
 from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_accepted_candidates_share, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_flow_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
-from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_ids_list, get_profile_config_list, load_file, load_portioning_rule_fractional_committee_from_data, load_profile, load_profile_from_data, load_profile_positions_from_data, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee, load_result_with_properties_from_data
+from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_comm_size_list_from_data, get_input_seeding_ids_list, get_input_seeding_ids_list_from_data, get_profile_config_list, load_file, load_portioning_rule_fractional_committee_from_data, load_profile, load_profile_from_data, load_profile_positions_from_data, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee, load_result_with_properties_from_data
 from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_lottery_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig
 from abcvoting.randomized import Candidate, WeightedCandidateSet
 from abcvoting.scores import thiele_score
@@ -206,13 +206,11 @@ class _RowTdParser(HTMLParser):
         if self._capture:
             self._current.append(data)
 
-
 def _extract_top_level_td_texts(row: str) -> list[str]:
     parser = _RowTdParser()
     parser.feed(row)
     parser.close()
     return parser.td_texts
-
 
 def _add_collapsible_seeds(html_str: str, headers: list[str]) -> str:
     ncols = len(headers)
@@ -295,13 +293,15 @@ def generate_properties_datatable(
 ):
     print(f"table for profile {profile_config_id} with comm_sizes {initial_committee_size_list} from file {file_name} with algorithm_request {initial_algorithms_config_ids}")
 
+    data = load_file(file_name)
+
     #get all seedings for current profile and filter if set is given
-    seeding_config_ids = get_input_seeding_ids_list(profile_config_id, file_name)
+    seeding_config_ids = get_input_seeding_ids_list_from_data(profile_config_id=profile_config_id, filename=file_name, data=data)
     if initial_seeding_config_ids is not None:
         seeding_config_ids = list(initial_seeding_config_ids)
 
 
-    committee_size_list = get_input_seeding_comm_size_list(profile_config_id=profile_config_id, input_seeding_id=None, filename=file_name)
+    committee_size_list = get_input_seeding_comm_size_list_from_data(profile_config_id=profile_config_id, input_seeding_id=None, filename=file_name, data=data)
     if initial_committee_size_list is not None:
         committee_size_list = list(initial_committee_size_list)
         
@@ -340,7 +340,6 @@ def generate_properties_datatable(
     profiles: dict[str, Profile] = {}
     seed_positions: dict[str, tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None] = {}
     
-    data = load_file(file_name)
 
     for seeding_config_id in seeding_config_ids:
         profiles[seeding_config_id] = load_profile_from_data(data=data, profile_config_id= profile_config_id, input_seeding_id=seeding_config_id,filename= file_name)
@@ -930,7 +929,13 @@ def display_candidate_pair_measure_scatter_average(results: results_summary,
 
     return _make_candidate_pair_scatter_fig(coords, x_label=x_label, y_label=y_label, show_y_axis=first)
 
-def display_candidate_pair_measure_scatter_selector(property: properties_enum, res: AlgorithmResult, results: results_summary, profiles: dict[str, Profile], alg: str, alg2: str, seeding_config_id: str, first: bool) -> str:
+def display_candidate_pair_measure_scatter_selector(
+        property: properties_enum, 
+        res: AlgorithmResult, 
+        results: results_summary, 
+        profiles: dict[str, Profile], 
+        alg: str, alg2: str, 
+        seeding_config_id: str, first: bool) -> str:
 
     if property == properties_enum.CORRELATION_SCATTER_POINTWISE_MI:
         second_res = results.get(alg2, {}).get(seeding_config_id, (None, None))[0]
@@ -1067,6 +1072,8 @@ def display_candidate_pair_measure_scatter_selector(property: properties_enum, r
             x_args=(res.lottery,),
             y_args=(profiles[seeding_config_id],)
         )
+    else:
+        return "- unknown property"
 
 def display_expected_pav_score(properties: ResultProperties):
     return f"{float(properties.expected_PAV):.3f}" if properties.expected_PAV is not None else "-"

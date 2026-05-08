@@ -46,27 +46,27 @@ def genProfile(num_voters,
                type = "asymetric-gausian") -> Profile:
     profile = Profile(num_candidates)
 
-    if type == "impartial":
+    if "impartial" in type:
         votes =  impartial(num_voters=num_voters,
                            num_candidates=num_candidates,
-                           p=.015,
+                           p=.25,
                            seed=seed # type: ignore
                            )
         profile.add_voters(votes)
         return profile
-    if type == "resampling":
+    if "resampling" in type:
         votes = resampling(num_voters=num_voters,
                            num_candidates=num_candidates,
-                           phi=.015,
+                           phi=.25,
                            rel_size_central_vote=.2,
                            seed=seed # type: ignore
                            )
         profile.add_voters(votes)
         return profile
-    if type == "disjoint-resampling":
+    if "disjoint-resampling" in type:
         votes = disjoint_resampling(num_voters=num_voters,
                            num_candidates=num_candidates,
-                           phi=.015,
+                           phi=.25,
                            rel_size_central_vote=.2,
                            num_central_votes=2,
                            seed=seed # type: ignore

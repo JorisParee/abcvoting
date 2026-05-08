@@ -301,7 +301,7 @@ def save_to_file(filename: str, data: StoredExperimentData) -> None:
     """Save data to JSON file."""
     init_file(filename)
     with open(DEFAULT_FOLDER+filename, "w") as f:
-        json.dump(data, f, indent=4, cls=misc.CustomEndoder)
+        json.dump(data, f, cls=misc.CustomEndoder)
 
 
 def _get_profile_config(
@@ -1273,6 +1273,17 @@ def get_input_seeding_ids_list(
         List of seeding IDs
     """
     data = load_file(filename)
+    return get_input_seeding_ids_list(
+        profile_config_id=profile_config_id,
+        filename=filename,
+        data=data,
+    )
+
+def get_input_seeding_ids_list_from_data(
+    profile_config_id: str,
+    data:StoredExperimentData,
+    filename: str = DEFAULT_FILENAME,
+) -> list[str]:
     try:
         profile_config = _get_profile_config(data, profile_config_id)
     except KeyError as exc:
@@ -1287,10 +1298,23 @@ def get_input_seeding_comm_size_list(
     filename: str = DEFAULT_FILENAME,
     ) -> list[str]:
     data = load_file(filename)
+    return get_input_seeding_comm_size_list_from_data(
+        profile_config_id=profile_config_id,
+        input_seeding_id=input_seeding_id,
+        data=data,
+        filename=filename
+    )
+
+def get_input_seeding_comm_size_list_from_data(
+    profile_config_id: str,
+    data:StoredExperimentData,
+    input_seeding_id: str | None = None,
+    filename: str = DEFAULT_FILENAME,
+    ) -> list[str]:
     try:
         profile_config = _get_profile_config(data, profile_config_id)
         if input_seeding_id == None:
-            seeding_id_list = get_input_seeding_ids_list(profile_config_id=profile_config_id, filename=filename)
+            seeding_id_list = get_input_seeding_ids_list_from_data(profile_config_id=profile_config_id, filename=filename, data=data)
         else:
             seeding_id_list = [input_seeding_id]
         
