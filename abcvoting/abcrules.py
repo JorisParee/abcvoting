@@ -5602,12 +5602,12 @@ def _softmax_gjcr(
 
     def _calculate_ncl(
             gjcr_situation: Gjcr_situation,
-            level: Fraction,
+            ell: int,
             cand: Candidate
         ) -> int:
         W = gjcr_situation[0]
 
-        Ncl = [v for v in candidate_approvers[cand] if len(set.intersection(profile[v].approved, W)) < level]
+        Ncl = [v for v in candidate_approvers[cand] if len(set.intersection(profile[v].approved, W)) < ell]
         ncl = sum(profile[v].weight for v in Ncl)
 
         return ncl
@@ -5627,7 +5627,7 @@ def _softmax_gjcr(
 
         #calculate the probabilities for each candidate based on their ncl and the slack level level
         available_candidates = [cand for cand in candidates]
-        candidates_sample_ncl: list[tuple[Candidate, Fraction]] = [(next_cand, Fraction(_calculate_ncl(gjcr_situation=gjcr_situation, level=level, cand=next_cand))) for next_cand in available_candidates]
+        candidates_sample_ncl: list[tuple[Candidate, Fraction]] = [(next_cand, Fraction(_calculate_ncl(gjcr_situation=gjcr_situation, ell=committeesize-iteration, cand=next_cand))) for next_cand in available_candidates]
         candidates_sample_ncl = list(filter(lambda x: x[1] > level, candidates_sample_ncl))
 
         if sampling_distribution is not None:

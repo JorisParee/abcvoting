@@ -604,6 +604,7 @@ def make_correlation_heatmap_fig(lottery: list[WeightedCandidateSet],
 def make_approval_profile_fig(profile: Profile,
                               voter_order: list[int] | None = None,
                               candidate_order: list[int] | None = None,
+                              reorder:bool=True,
                               figsize: tuple[int, int] = (14, 8)):
     """
     Create a base64-encoded HTML image of the approval profile heatmap.
@@ -628,8 +629,20 @@ def make_approval_profile_fig(profile: Profile,
     num_candidates = len(profile.candidates)
     num_voters = len(profile)
 
+
+
+    if reorder and candidate_order is None:
+        candidate_order = sorted( profile.candidates, key=lambda cand: len([vi for vi, v in enumerate(profile) if cand in v.approved]), reverse=True)
+    else:
+        candidate_order = profile.candidates
+
     # Determine voter ordering (indices) before expansion
-    voter_indices = voter_order if voter_order is not None else list(range(num_voters))
+    if voter_order is not None: 
+        voter_indices = voter_order 
+    elif reorder:
+        voter_indices = sorted(list(range(num_voters)), key=lambda vi: str([cand in profile[vi].approved for cand in candidate_order]), reverse=True)
+    else:
+        voter_indices = list(range(num_voters))
 
     # Compute how many columns each voter takes based on their weight
     col_counts: list[int] = [math.ceil(v.weight) for v in profile]
