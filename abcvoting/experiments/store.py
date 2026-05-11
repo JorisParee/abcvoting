@@ -281,27 +281,69 @@ def deserialize_fractional_committee(
     return [(candidate, Fraction(weight)) for candidate, weight in data]
 
 
+def _get_experiment_folder(filename: str) -> str:
+    """Get the folder path for experiment data (creates a folder per experiment file)."""
+    return os.path.join(DEFAULT_FOLDER, filename.replace(".json", ""))
+
+
+def _get_profile_config_file_path(filename: str, profile_config_id: str) -> str:
+    """Get the file path for a specific profile config within an experiment folder."""
+    folder = _get_experiment_folder(filename)
+    return os.path.join(folder, f"{profile_config_id}.json")
+
+
 def init_file(filename: str) -> None:
-    """Initialize a file with an empty dict if it doesn't exist."""
-    if not os.path.exists(DEFAULT_FOLDER+filename):
-        os.makedirs(DEFAULT_FOLDER, exist_ok=True)
-        with open(DEFAULT_FOLDER+filename, "w") as f:
-            json.dump({}, f)
+    """Initialize experiment folder structure if it doesn't exist."""
+    folder = _get_experiment_folder(filename)
+    os.makedirs(folder, exist_ok=True)
+
+
+def _load_profile_config_file(filename: str, profile_config_id: str) -> ProfileConfigRecord | None:
+    """Load a single profile config file. Returns None if file doesn't exist."""
+    file_path = _get_profile_config_file_path(filename, profile_config_id)
+    if not os.path.exists(file_path):
+        return None
+    with open(file_path, "r") as f:
+        return json.load(f, cls=misc.CustomDecoder)
+
+
+def _save_profile_config_file(filename: str, profile_config_id: str, profile_config: ProfileConfigRecord) -> None:
+    """Save a single profile config file."""
+    init_file(filename)
+    file_path = _get_profile_config_file_path(filename, profile_config_id)
+    with open(file_path, "w") as f:
+        json.dump(profile_config, f, cls=misc.CustomEndoder)
 
 
 def load_file(filename: str) -> StoredExperimentData:
-    """Load and parse JSON file."""
+    """Load all profile config files from the experiment folder and merge them."""
     init_file(filename)
-    with open(DEFAULT_FOLDER+filename, "r") as f:
-        data = json.load(f, cls=misc.CustomDecoder)
+    folder = _get_experiment_folder(filename)
+    data: StoredExperimentData = {}
+    
+    # Load all .json files from the folder
+    if os.path.exists(folder):
+        for file in os.listdir(folder):
+            if file.endswith(".json"):
+                file_path = os.path.join(folder, file)
+                try:
+                    with open(file_path, "r") as f:
+                        profile_config_data = json.load(f, cls=misc.CustomDecoder)
+                        # Extract profile_config_id from the filename (remove .json)
+                        profile_config_id = file[:-5]  # Remove .json extension
+                        data[profile_config_id] = profile_config_data
+                except json.JSONDecodeError as e:
+                    print(f"Warning: Failed to load {file_path}: {e}")
+    
     return cast(StoredExperimentData, data)
 
 
 def save_to_file(filename: str, data: StoredExperimentData) -> None:
-    """Save data to JSON file."""
+    """Save data to separate files, one per profile config."""
     init_file(filename)
-    with open(DEFAULT_FOLDER+filename, "w") as f:
-        json.dump(data, f, cls=misc.CustomEndoder)
+    # Save each profile config to its own file
+    for profile_config_id, profile_config_data in data.items():
+        _save_profile_config_file(filename, profile_config_id, profile_config_data)
 
 
 def _get_profile_config(
@@ -386,12 +428,14 @@ def gen_n_inputs_and_save_from_config(
     config: ProfileMetadata,
     number_of_runs,
     file_name: str = DEFAULT_FILENAME,
+    start_runs:int = 0,
 ):
     return gen_n_inputs_and_save_batch(
         num_voters=config.num_voters,
         num_candidates=config.num_candidates,
         gen_algorithm=config.gen_algorithm, 
-        number_of_runs=number_of_runs,      
+        number_of_runs=number_of_runs, 
+        start_runs=start_runs,     
         filename=file_name
     )
 
@@ -401,10 +445,11 @@ def gen_n_inputs_and_save(
     num_candidates: int,
     gen_algorithm: str,
     number_of_runs: int,
+    start_runs:int = 0,
     filename: str = DEFAULT_FILENAME,
 ) -> list[tuple[str, str]]:
     response = []
-    for x in range(number_of_runs):
+    for x in range(start_runs, start_runs+number_of_runs):
         response.append(gen_input_and_save(
             num_voters=num_voters,
             num_candidates=num_candidates,
@@ -420,6 +465,7 @@ def gen_n_inputs_and_save_batch(
     num_candidates: int,
     gen_algorithm: str,
     number_of_runs: int,
+    start_runs:int = 0,
     filename: str = DEFAULT_FILENAME,
 ) -> list[tuple[str, str]]:
     """
@@ -439,7 +485,7 @@ def gen_n_inputs_and_save_batch(
     data = load_file(filename)
     
     response = []
-    for x in range(number_of_runs):
+    for x in range(start_runs, start_runs + number_of_runs):
         result = gen_input_and_save(
             num_voters=num_voters,
             num_candidates=num_candidates,
