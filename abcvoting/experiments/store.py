@@ -8,6 +8,7 @@ with proper type hints and serialization support.
 
 from dataclasses import dataclass, field
 from datetime import datetime
+import time
 from typing import TypedDict, NotRequired, Optional, cast
 from fractions import Fraction
 import json
@@ -311,8 +312,13 @@ def _save_profile_config_file(filename: str, profile_config_id: str, profile_con
     """Save a single profile config file."""
     init_file(filename)
     file_path = _get_profile_config_file_path(filename, profile_config_id)
-    with open(file_path, "w") as f:
-        json.dump(profile_config, f, cls=misc.CustomEndoder)
+    try:
+        with open(file_path, "w") as f:
+            json.dump(profile_config, f, cls=misc.CustomEndoder)
+    except PermissionError:
+        time.sleep(500)
+        with open(file_path, "w") as f:
+            json.dump(profile_config, f, cls=misc.CustomEndoder)
 
 
 def load_file(filename: str) -> StoredExperimentData:
