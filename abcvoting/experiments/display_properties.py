@@ -345,8 +345,8 @@ def generate_properties_datatable(
     
 
     for seeding_config_id in seeding_config_ids:
-        profiles[seeding_config_id] = load_profile_from_data(data=data, profile_config_id= profile_config_id, input_seeding_id=seeding_config_id,filename= file_name)
-        seed_positions[seeding_config_id] = load_profile_positions_from_data(data=data,profile_config_id=profile_config_id,input_seeding_id= seeding_config_id,filename= file_name)
+        profiles[seeding_config_id] = load_profile_from_data(data=data, profile_config_id= profile_config_id, input_seeding_id=seeding_config_id)
+        seed_positions[seeding_config_id] = load_profile_positions_from_data(data=data,profile_config_id=profile_config_id,input_seeding_id= seeding_config_id)
         
         for alg in algorithms_config_ids:
             if alg == NO_ALGORITHM:
@@ -354,14 +354,14 @@ def generate_properties_datatable(
                 results[alg][seeding_config_id] = (None, None)
             elif alg.startswith("lindahl_equilibrium"):
                 comm_size = int(alg.split("_")[-1])
-                fractional_lindahl = load_portioning_rule_fractional_committee_from_data(data=data,profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, filename=file_name, rule_name="lindahl_equilibrium", comm_size=comm_size)
+                fractional_lindahl = load_portioning_rule_fractional_committee_from_data(data=data,profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, rule_name="lindahl_equilibrium", comm_size=comm_size)
                 props = ResultProperties(
                     saved_at=datetime.now(),
                     ordered_fractional_committee=_sort_fractional_committee_by_weight(fractional_lindahl),
                 )
                 results[alg][seeding_config_id] = (None, props)
             elif alg in algorithms_config_ids_exist:
-                result, properties = load_result_with_properties_from_data(data=data,profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, algorithm_result_id=alg, filename=file_name)
+                result, properties = load_result_with_properties_from_data(data=data,profile_config_id=profile_config_id, input_seeding_id=seeding_config_id, algorithm_result_id=alg)
                 results[alg][seeding_config_id] = (result, properties)
             else:
                 results[alg][seeding_config_id] = (None, None)
