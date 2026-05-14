@@ -65,7 +65,7 @@ def gen_profile_asymatric_gausian(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=.2*6,
+        range_x=1.47,
         voters_positions=asymmetric_gaussians_model(),
         candidates_positions=asymmetric_gaussians_model(),
     )
@@ -80,7 +80,7 @@ def gen_uniform_square_profile(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=2,
+        range_x=2.14,
         voters_positions=uniform_square_model(),
         candidates_positions=uniform_square_model(),
     )
@@ -96,7 +96,7 @@ def gen_overlapping_squares_profile(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=2,
+        range_x=2.14,
         voters_positions=overlapping_squares_model.generate_voters,
         candidates_positions=overlapping_squares_model.generate_candidates,
     )
@@ -111,7 +111,7 @@ def gen_asymetric_distinct_gaussians_profile(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=.2*6,
+        range_x=1.47,
         voters_positions=distinct_asymmetric_gaussians_model(),
         candidates_positions=distinct_asymmetric_gaussians_model(),
     )

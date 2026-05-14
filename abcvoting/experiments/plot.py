@@ -720,7 +720,7 @@ def make_approval_ratios_fig(profile: Profile,
     approval_counts = {c: 0 for c in profile.candidates}
     for voter in profile:
         for candidate in voter.approved:
-            approval_counts[candidate] += voter.weight
+            approval_counts[candidate] += voter.weight #type: ignore
     
     # Compute ratios
     approval_ratios = [(c, approval_counts[c] / total_voter_weight) for c in profile.candidates]
@@ -897,6 +897,65 @@ def make_candidate_overlap_matrix_fig(profile: Profile,
     return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 
 
+def make_fractional_committee_distribution_histogram_fig(
+    positions: tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None,
+    use: str = 'candidates',
+    ranges: tuple[float, float, float, float] = (-3, 3, -3, 3),
+    num_cells: int = 60,
+    epsilon: float = 0.0004,
+    T: float | None = None,
+    figsize: tuple[int, int] = (3, 3),
+    cmap: str = 'Blues',
+    show_colorbar: bool = True,
+):
+    """
+    Create a distribution histogram from generated candidate or voter positions.
+
+    Parameters
+    ----------
+    positions : tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None
+        A pair of lists containing candidate and voter positions.
+    use : str
+        Whether to histogram 'candidates' or 'voters'.
+    ranges : tuple[float, float, float, float]
+        Plot bounds as (x_min, x_max, y_min, y_max).
+    num_cells : int
+        Number of cells per axis in the histogram. Default: 120.
+    epsilon : float
+        Scaling parameter in the arctan intensity formula.
+    T : float | None
+        Total weight across all cells. If None, it is computed automatically.
+    figsize : tuple[int, int]
+        Figure size in inches.
+    cmap : str
+        Colormap name.
+    show_colorbar : bool
+        Whether to show the colorbar.
+    """
+    if positions is None:
+        return "No position data available"
+
+    candidate_positions, voter_positions = positions
+    if use == 'candidates':
+        source_positions = [pos for _, pos in candidate_positions]
+    elif use == 'voters':
+        source_positions = [pos for _, pos in voter_positions]
+    else:
+        raise ValueError("use must be 'candidates' or 'voters'")
+
+    weighted_positions = [(pos, 1.0) for pos in source_positions]
+    return make_fractional_committee_histogram_fig(
+        winning_committee=weighted_positions,
+        ranges=ranges,
+        num_cells=num_cells,
+        epsilon=epsilon,
+        T=T,
+        figsize=figsize,
+        cmap=cmap,
+        show_colorbar=show_colorbar,
+    )
+
+
 def make_euclidean_viz_fig(
                           positions: tuple[list[tuple[float, float]], 
                                          list[tuple[float, float]]],
@@ -1014,6 +1073,102 @@ def make_euclidean_viz_fig(
     plt.close(fig)
     buf.seek(0)
     
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
+
+
+def make_fractional_committee_histogram_fig(
+    winning_committee: list[tuple[tuple[float, float], float]] = [],
+    ranges: tuple[float, float, float, float] = (-3, 3, -3, 3),
+    num_cells: int = 60,
+    epsilon: float = 0.0004,
+    T: float | None = None,
+    figsize: tuple[int, int] = (3, 3),
+    cmap: str = 'Blues',
+    show_colorbar: bool = True,
+):
+    """
+    Create a histogram heatmap of weighted winners inside a bounded Euclidean square.
+
+    The histogram sums the winning weights for each cell rather than counting member occurrences.
+    The cell intensity is computed using the paper's formula:
+
+        y = (2/pi) * atan(x / (epsilon * T))
+
+    where x is the weight sum in a cell and T is the total weight across all cells.
+
+    Parameters
+    ----------
+    positions : tuple[list[tuple[float, float]], list[tuple[float, float]]]
+        Candidate and voter positions, accepted for API compatibility with make_euclidean_viz_fig.
+    winning_committee : list[tuple[tuple[float, float], float]]
+        List of (position, weight) pairs for committee members.
+    ranges : tuple[float, float, float, float]
+        Plot bounds as (x_min, x_max, y_min, y_max).
+    num_cells : int
+        Number of cells per axis in the histogram. Default: 120.
+    epsilon : float
+        Scaling parameter used in the arctan intensity transformation. Default: 0.0004.
+    T : float | None
+        Total weight across all cells. If None, it is computed from the input weights.
+    figsize : tuple[int, int]
+        Figure size in inches.
+    cmap : str
+        Matplotlib colormap name.
+    show_colorbar : bool
+        Whether to draw a colorbar.
+    """
+    if not winning_committee:
+        return "No fractional committee histogram data"
+
+    positions_array = np.array([pos for pos, _ in winning_committee], dtype=float)
+    weights = np.array([float(weight) for _, weight in winning_committee], dtype=float)
+
+    x_min, x_max, y_min, y_max = ranges
+    x_edges = np.linspace(x_min, x_max, num_cells + 1)
+    y_edges = np.linspace(y_min, y_max, num_cells + 1)
+
+    hist, _, _ = np.histogram2d(
+        positions_array[:, 0],
+        positions_array[:, 1],
+        bins=[x_edges, y_edges],
+        weights=weights,
+    )
+
+    hist = hist.T
+
+    if T is None:
+        T = float(np.sum(hist))
+
+    if T <= 0:
+        return "No histogram density data"
+
+    intensity = (2.0 / np.pi) * np.arctan(hist / (epsilon * T))
+    intensity = np.clip(intensity, 0.0, 1.0)
+
+    fig, ax = plt.subplots(figsize=figsize)
+    im = ax.imshow(
+        intensity,
+        cmap=cmap,
+        origin='lower',
+        extent=(x_min, x_max, y_min, y_max),
+        vmin=0.0,
+        vmax=1.0,
+        aspect='equal',
+    )
+
+    if show_colorbar:
+        cbar = plt.colorbar(im, ax=ax, shrink=0.8)
+        cbar.set_label('Intensity')
+
+    plt.tight_layout()
+
+    buf = io.BytesIO()
+    plt.axis("off")
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
     return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 

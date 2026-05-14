@@ -13,7 +13,7 @@ from pyparsing import line
 
 from abcvoting.experiments.properties import _sort_fractional_committee_by_weight, averager_committee_size, expected_PAV_score, fractional_committee_accepted_candidates_share, fractional_committee_overlap_share, fractional_committee_own_unique_share, fractional_committee_shared_candidates_share, fractional_committees_l1_distance, fractional_committees_ln_distance, lottery_flow_distance, lottery_overlap_share, lottery_shared_candidates_share, lottery_own_unique_share, overlap_fraction_weights, profileCandidateApprovalOrder, subset_fraction, pointwiseMutualInformation, normalized_pointwiseMutualInformation, relative_risk, RiskDifference, Probability_difference
 from abcvoting.experiments.store import DEFAULT_FILENAME, AlgorithmResult, InputSeeding, ResultProperties, get_algorithm_result_ids_list, get_input_seeding_comm_size_list, get_input_seeding_comm_size_list_from_data, get_input_seeding_ids_list, get_input_seeding_ids_list_from_data, get_profile_config_list, load_file, load_portioning_rule_fractional_committee_from_data, load_profile, load_profile_from_data, load_profile_positions_from_data, load_result_with_properties, load_profile_positions, load_portioning_rule_fractional_committee, load_result_with_properties_from_data
-from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_lottery_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig
+from abcvoting.experiments.plot import make_frac_committee_compare_fig, make_fractional_committee_fig, make_lottery_fig, make_mini_boxplot_fig, make_lottery_overlap_fig, make_correlation_heatmap_fig, make_approval_profile_fig, make_approval_ratios_fig, make_lindahl_equilibrium_fig, make_candidate_overlap_matrix_fig, make_euclidean_viz_fig, make_fractional_committee_histogram_fig, make_fractional_committee_distribution_histogram_fig
 from abcvoting.randomized import Candidate, WeightedCandidateSet
 from abcvoting.scores import thiele_score
 from abcvoting.misc import rounded_fraction
@@ -96,6 +96,8 @@ class properties_enum(Enum):
 
     EUCLIDEAN_POSITIONS_WITH_FRACTIONAL_COMMITTEE = "euclidean_positions_with_fractional_committee"
     EUCLIDEAN_POSITIONS_ONLY_FRACTIONAL_COMMITTEE = "euclidean_positions_only_fractional_committee"
+    FRACTIONAL_COMMITTEE_DISTRIBUTION_HISTOGRAM = "fractional_committee_distribution_histogram"
+    ELECTION_DISTRIBUTION_HISTOGRAM = "election_distribution_histogram"
 
 comparison_properties: list[properties_enum] = [
         properties_enum.FRACTIONAL_L1_DISTANCE, 
@@ -130,7 +132,8 @@ seed_level_properties: list[properties_enum] = [
         properties_enum.APPROVAL_RATIOS,
         properties_enum.LINDAHL_EQUILIBRIUM,
         properties_enum.CANDIDATE_OVERLAP_MATRIX,
-        properties_enum.EUCLIDEAN_POSITIONS
+        properties_enum.EUCLIDEAN_POSITIONS,
+        properties_enum.ELECTION_DISTRIBUTION_HISTOGRAM,
 ]
     
 
@@ -412,8 +415,11 @@ def generate_properties_datatable(
                     # Skip algorithm-specific averages for NO_ALGORITHM
                     if alg == NO_ALGORITHM:
                         if previous_prop == properties_enum.EUCLIDEAN_POSITIONS_ONLY_FRACTIONAL_COMMITTEE:
-                            cell_result = display_euclidean_positions(seed_positions)
-                        pass
+                            cell_result = display_euclidean_positions(seed_positions=seed_positions)
+                        elif previous_prop == properties_enum.ELECTION_DISTRIBUTION_HISTOGRAM:
+                            cell_result = display_election_distribution_histogram(positions=seed_positions)
+                        elif previous_prop == properties_enum.FRACTIONAL_COMMITTEE_DISTRIBUTION_HISTOGRAM:
+                            cell_result = display_election_distribution_histogram(positions=seed_positions)
                     else:                    
                     #print averages
 
@@ -434,6 +440,8 @@ def generate_properties_datatable(
                             cell_result = display_euclidean_positions_with_fractional_committee_average(results[alg], seed_positions, )
                         elif previous_prop == properties_enum.EUCLIDEAN_POSITIONS_ONLY_FRACTIONAL_COMMITTEE:
                             cell_result = display_euclidean_positions_with_fractional_committee_average(results[alg], seed_positions, winners_only=True)
+                        elif previous_prop == properties_enum.FRACTIONAL_COMMITTEE_DISTRIBUTION_HISTOGRAM:
+                            cell_result = display_fractional_committee_distribution_histogram(results[alg], seed_positions)
                         elif previous_prop == properties_enum.FRACTIONAL_L1_DISTANCE:
                             cell_result = display_fractional_ln_distance_average(n= previous_prop, propertylist=comparison_results[previous_prop], alg1=alg, alg2=previous_compare_alg, first=first)
                         elif previous_prop == properties_enum.FRACTIONAL_L2_DISTANCE:
@@ -546,6 +554,8 @@ def generate_properties_datatable(
                                 cell_result = display_euclidean_positions_fig(
                                     seed_positions.get(seeding_config_id)
                                 )
+                            elif property == properties_enum.FRACTIONAL_COMMITTEE_DISTRIBUTION_HISTOGRAM:
+                                cell_result = display_fractional_committee_distribution_histogram({seeding_config_id: results[alg][seeding_config_id]}, {seeding_config_id: seed_positions[seeding_config_id]})
                             elif property == properties_enum.AVERAGE_APPROVALS_PER_VOTER:
                                 cell_result = display_average_approvals_per_voter(profiles[seeding_config_id])
                         
@@ -1576,6 +1586,74 @@ def display_euclidean_positions_fig(
     if positions is None:
         return "-"
     return display_euclidean_positions_with_fractional_committee_from_positions(positions, [])
+
+
+def display_fractional_committee_distribution_histogram(
+    results: dict[str, tuple[AlgorithmResult | None, ResultProperties | None]],
+    positions_per_seed: dict[str, tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None],
+):
+    """
+    Display the euclidean space fractional committee histogram
+    
+    Returns "-" if no position data is available.
+    """
+    all_winners_pos: list[tuple[tuple[float, float], float]] = []
+    all_positions_pos: tuple[list[tuple[float, float]], list[tuple[float, float]]] = ([], [])
+    for seed in positions_per_seed.keys():
+        positions = positions_per_seed[seed]
+        if positions is not None:
+            (_, prop) = results.get(seed, (None, None))
+            if prop is not None and prop.ordered_fractional_committee is not None:
+                frac_comm = prop.ordered_fractional_committee
+                winner_positions = get_winner_positions(positions, frac_comm)
+                all_winners_pos.extend(winner_positions)
+            all_positions_pos[0].extend([pos for _, pos in positions[0]])
+            all_positions_pos[1].extend([pos for _, pos in positions[1]])
+
+    return make_fractional_committee_histogram_fig(winning_committee=all_winners_pos)
+
+
+
+def display_election_distribution_histogram(
+    positions: dict[str, tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None],
+    use: str = 'candidates',
+    num_cells: int = 120,
+    epsilon: float = 0.0004,
+    T: float | None = None,
+    figsize: tuple[int, int] = (3, 3),
+    cmap: str = 'Greys',
+    show_colorbar: bool = True,
+):
+    """
+    Display a distribution histogram of generated candidate or voter positions.
+    
+    The real plot generation is delegated to make_fractional_committee_distribution_histogram_fig.
+    """
+    all_voters = []
+    all_cands = []
+    if positions is None:
+        return "-"
+    for posses_key in positions.keys():
+        if positions[posses_key] is None:
+            continue
+        all_voters += positions[posses_key][0] #type: ignore
+        all_cands += positions[posses_key][1] #type: ignore
+    all_pos = (all_voters, all_cands)
+    if all_pos is None:
+        return "-"
+    try:
+        return make_fractional_committee_distribution_histogram_fig(
+            positions=all_pos,
+            use=use,
+            num_cells=num_cells,
+            epsilon=epsilon,
+            T=T,
+            figsize=figsize,
+            cmap=cmap,
+            show_colorbar=show_colorbar,
+        )
+    except Exception:
+        return "-"
 
 def display_euclidean_positions_with_fractional_committee(
     positions: tuple[list[tuple[int, tuple[float, float]]], list[tuple[int, tuple[float, float]]]] | None, 
