@@ -55,6 +55,10 @@ def fractionalCommittee(profile: Profile,
         output.append((candidate, total_weight))
     return output
 
+
+def average_committee_size_from_fractional(frac_com: list[tuple[Candidate, Fraction]]):
+    return sum([w for c, w in frac_com])
+
 def orderd_fractional_committee(profile: Profile,
                                  result: list[WeightedCandidateSet],
                                  descending: bool = True
@@ -83,6 +87,7 @@ def averager_committee_size(result:list[WeightedCandidateSet]):
         raise ValueError("Total weight of the result is 0, cannot calculate average comm size.")
     size = sum(wc.weight * len(wc.candidateSet) for wc in result)
     return size/total_weight
+
 
 def expected_PAV_score(result: list[WeightedCandidateSet], profile: Profile):
     total_weight = sum(wc.weight for wc in result)
