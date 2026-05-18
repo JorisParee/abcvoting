@@ -49,7 +49,7 @@ def genProfile(num_voters,
     if "impartial" in type:
         votes =  impartial(num_voters=num_voters,
                            num_candidates=num_candidates,
-                           p=.25,
+                           p=.4,
                            seed=seed # type: ignore
                            )
         profile.add_voters(votes)
@@ -57,8 +57,8 @@ def genProfile(num_voters,
     if "resampling" in type:
         votes = resampling(num_voters=num_voters,
                            num_candidates=num_candidates,
-                           phi=.25,
-                           rel_size_central_vote=.2,
+                           phi=.5,
+                           rel_size_central_vote=.4,
                            seed=seed # type: ignore
                            )
         profile.add_voters(votes)
@@ -66,8 +66,8 @@ def genProfile(num_voters,
     if "disjoint-resampling" in type:
         votes = disjoint_resampling(num_voters=num_voters,
                            num_candidates=num_candidates,
-                           phi=.25,
-                           rel_size_central_vote=.2,
+                           phi=.5,
+                           rel_size_central_vote=.4,
                            num_central_votes=2,
                            seed=seed # type: ignore
                            )

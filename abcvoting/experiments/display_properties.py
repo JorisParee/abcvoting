@@ -299,12 +299,12 @@ def generate_properties_datatable(
     data = load_file(file_name)
 
     #get all seedings for current profile and filter if set is given
-    seeding_config_ids = get_input_seeding_ids_list_from_data(profile_config_id=profile_config_id, filename=file_name, data=data)
+    seeding_config_ids = get_input_seeding_ids_list_from_data(profile_config_id=profile_config_id, data=data)
     if initial_seeding_config_ids is not None:
         seeding_config_ids = list(initial_seeding_config_ids)
 
 
-    committee_size_list = get_input_seeding_comm_size_list_from_data(profile_config_id=profile_config_id, input_seeding_id=None, filename=file_name, data=data)
+    committee_size_list = get_input_seeding_comm_size_list_from_data(profile_config_id=profile_config_id, input_seeding_id=None, data=data)
     if initial_committee_size_list is not None:
         committee_size_list = list(initial_committee_size_list)
         
