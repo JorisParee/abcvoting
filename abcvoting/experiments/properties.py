@@ -210,7 +210,7 @@ def fractional_committee_overlap_share(committee1: list[tuple[Candidate, Fractio
     abs_overlap = fractional_committee_overlap_abs(committee1=committee1, committee2=committee2)
     total_1 = sum(w for cand, w in committee1)
     if total_1 == 0:
-        return Fraction(0)
+        return Fraction(1)
     return Fraction(abs_overlap, total_1)
 
 def fractional_committee_shared_candidates_abs(committee1: list[tuple[Candidate, Fraction]], 

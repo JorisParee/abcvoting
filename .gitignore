@@ -89,5 +89,5 @@ benchmark
 
 experiments/experiment_data/*
 **/experiments/experiment_data/*
-!**/experiments/experiment_data/datagen_2026-05-05-16-41-25.json
-!**/experiments/experiment_data/datagen_2026-05-11-17-29-3/*
+!**/experiments/experiment_data/datagen_new_params*
+*_export.csv
