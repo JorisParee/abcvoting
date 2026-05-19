@@ -1172,3 +1172,37 @@ def make_fractional_committee_histogram_fig(
     img_base64 = base64.b64encode(buf.read()).decode('utf-8')
     return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'
 
+
+def make_violin_fig(values: list[float], y_range: tuple[float, float] | None = None, show_y_axis: bool = False, figsize: tuple[int, int] = (3, 2)) -> str:
+    if not values:
+        return "-"
+
+    if y_range is None:
+        y_range = (0.0, max(values) + 0.1)
+
+    fig, ax = plt.subplots(figsize=(figsize[0] , figsize[1]))
+
+
+    # Create violin plot
+    parts = ax.violinplot(values, widths=0.7, showmeans=True, showmedians=False)
+
+    # Remove all visual clutter
+    if not show_y_axis:
+        ax.set_yticks([])
+
+
+    # Apply shared y-axis range if provided
+    if y_range is not None:
+        ax.set_ylim(bottom=y_range[0], top=y_range[1])
+
+    plt.tight_layout()
+
+    # Convert to base64
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+
+    img_base64 = base64.b64encode(buf.read()).decode('utf-8')
+
+    return f'<img src="data:image/png;base64,{img_base64}" width="{figsize[0]*100}" height="{figsize[1]*100}"/>'

@@ -54,21 +54,21 @@ def genProfile(num_voters,
                            )
         profile.add_voters(votes)
         return profile
-    if "resampling" in type:
-        votes = resampling(num_voters=num_voters,
-                           num_candidates=num_candidates,
-                           phi=.5,
-                           rel_size_central_vote=.4,
-                           seed=seed # type: ignore
-                           )
-        profile.add_voters(votes)
-        return profile
     if "disjoint-resampling" in type:
         votes = disjoint_resampling(num_voters=num_voters,
                            num_candidates=num_candidates,
                            phi=.5,
                            rel_size_central_vote=.4,
                            num_central_votes=2,
+                           seed=seed # type: ignore
+                           )
+        profile.add_voters(votes)
+        return profile
+    if "resampling" in type:
+        votes = resampling(num_voters=num_voters,
+                           num_candidates=num_candidates,
+                           phi=.5,
+                           rel_size_central_vote=.4,
                            seed=seed # type: ignore
                            )
         profile.add_voters(votes)
