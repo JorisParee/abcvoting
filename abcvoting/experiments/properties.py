@@ -57,7 +57,7 @@ def fractionalCommittee(profile: Profile,
 
 
 def average_committee_size_from_fractional(frac_com: list[tuple[Candidate, Fraction]]):
-    return sum([w for c, w in frac_com])
+    return float(sum([w for c, w in frac_com]))
 
 def orderd_fractional_committee(profile: Profile,
                                  result: list[WeightedCandidateSet],
@@ -182,6 +182,22 @@ def subset_fraction(result1: list[WeightedCandidateSet],
     result2 = normalizeLottery(result2)
     subset_weight = sum(wc1.weight for wc1 in result1 if any(wc1.candidateSet == wc2.candidateSet for wc2 in result2))
     return Fraction(subset_weight)
+
+def normalize_fractional_committee(frac_comm: list[tuple[Candidate, Fraction]]):
+    total = average_committee_size_from_fractional(frac_comm)
+    norm = [(cand, w/total) for cand, w in frac_comm]
+
+    return norm
+
+def shannon_entropy_fractionalcomm(frac_comm: list[tuple[Candidate, Fraction]]):
+    norm = normalize_fractional_committee(frac_comm=frac_comm)
+
+    entropy=0.0
+    for cand, w in norm:
+        p = float(w)
+        if p > 0:
+            entropy -= p * math.log2(p)
+    return entropy
 
 def shannon_entropy(result: list[WeightedCandidateSet]) -> float:
     result = normalizeLottery(result)
