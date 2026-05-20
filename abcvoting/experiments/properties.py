@@ -192,6 +192,18 @@ def shannon_entropy(result: list[WeightedCandidateSet]) -> float:
             entropy -= p * math.log2(p)
     return entropy
 
+def effective_size_from_lottery(result: list[WeightedCandidateSet]) -> float:
+    result = normalizeLottery(result)
+    entropy = 0.0
+    for wc in result:
+        p = float(wc.weight)
+        if p > 0:
+            entropy -= p * math.log2(p)
+    return 2**entropy
+
+def effective_size(shannon: float):
+    return 2**shannon
+
 def x_percent_committee_weight(lottery: list[WeightedCandidateSet], x: float) -> float:
     if not lottery:
         raise ValueError('empty lottery does not work')
