@@ -73,14 +73,15 @@ def gen_profile_asymatric_gausian(
 def gen_uniform_square_profile(
         num_voters:int, 
         num_candidates: int,
-        seed: int|None) -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
+        seed: int|None,
+        r: float = 2.14,) -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
     if seed is None:
         seed = random.randint(0, 1000000)
     return euclidean_range(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=2.14,
+        range_x=r,
         voters_positions=uniform_square_model(),
         candidates_positions=uniform_square_model(),
     )
@@ -88,7 +89,8 @@ def gen_uniform_square_profile(
 def gen_overlapping_squares_profile(
         num_voters:int,
         num_candidates: int,
-        seed: int|None) -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
+        seed: int|None,
+        r: float = 2.14) -> tuple[Profile, tuple[list[tuple[int, Point]], list[tuple[int, Point]]]]:
     if seed is None:
         seed = random.randint(0, 1000000)
     overlapping_squares_model = OverlappingSquaresModel()
@@ -96,7 +98,7 @@ def gen_overlapping_squares_profile(
         num_candidates=num_candidates,
         num_voters=num_voters,
         seed=seed,
-        range_x=2.14,
+        range_x=r,
         voters_positions=overlapping_squares_model.generate_voters,
         candidates_positions=overlapping_squares_model.generate_candidates,
     )

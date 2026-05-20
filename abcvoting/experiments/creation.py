@@ -7,7 +7,7 @@ from prefsampling.core.euclidean import EuclideanSpace
 from abcvoting import abcrules, misc
 from abcvoting.randomized import WeightedCandidateSet
 
-euclidean_models =["asymetric-gausian", "uniform-square", "overlapping-squares", "asymetric-distinct-gaussians"]
+euclidean_models =["asymetric-gausian", "uniform-square", "overlapping-squares", "uniform-square20", "overlapping-squares20", "asymetric-distinct-gaussians"]
 
 def genEuclideanProfile(num_voters, 
                         num_candidates, 
@@ -28,6 +28,18 @@ def genEuclideanProfile(num_voters,
         return gen_overlapping_squares_profile(num_voters=num_voters, 
                                              num_candidates=num_candidates, 
                                              seed=seed,
+                                             )
+    elif type == "uniform-square20":
+        return gen_uniform_square_profile(num_voters=num_voters, 
+                                             num_candidates=num_candidates, 
+                                             seed=seed,
+                                             r=2.38,
+                                             )
+    elif type == "overlapping-squares20":
+        return gen_overlapping_squares_profile(num_voters=num_voters, 
+                                             num_candidates=num_candidates, 
+                                             seed=seed,
+                                             r=2.38
                                              )
     elif type == "asymetric-distinct-gaussians":
         return gen_asymetric_distinct_gaussians_profile(num_voters=num_voters, 
