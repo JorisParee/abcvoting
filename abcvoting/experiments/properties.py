@@ -192,6 +192,19 @@ def shannon_entropy(result: list[WeightedCandidateSet]) -> float:
             entropy -= p * math.log2(p)
     return entropy
 
+def x_percent_committee_weight(lottery: list[WeightedCandidateSet], x: float) -> float:
+    if not lottery:
+        raise ValueError('empty lottery does not work')
+    sorted_weights = sorted((weighted_comm.weight for weighted_comm in lottery), reverse=True)
+    cumulative_weight = 0.0
+    threshold_weight = x * sum(sorted_weights)
+    nr:float = 0.0
+    for weight in sorted_weights:
+        cumulative_weight += weight
+        nr +=1
+        if cumulative_weight >= threshold_weight:
+            return nr
+    return nr  # Return the smallest weight if threshold is not reached
 
 #Fractional committee interrule properties ----------------------
 

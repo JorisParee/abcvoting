@@ -8,6 +8,7 @@ with proper type hints and serialization support.
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from math import ceil
 import time
 from typing import TypedDict, NotRequired, Optional, cast
 from fractions import Fraction
@@ -846,14 +847,53 @@ def gen_protioning_rules_and_save(
                 filename=filename,
             )
 
-def save_portioning_rule_fractional_committee(
+def gen_protioning_rules_for_seeds_and_save(
+    profile_config_id: str,
+    input_seeding_ids: list[str],
+    comm_size: int,
+    filename: str = DEFAULT_FILENAME,
+    doprint:bool = False):
+
+    data = load_file(filename=filename)
+    id_list = []
+    if doprint: print(f"start portioning rules calculations for {profile_config_id} with seeds: ")
+    for seed_id in input_seeding_ids:
+        if doprint: print(f"{seed_id}", end= "")
+        profile: Profile = load_profile_from_data(
+            profile_config_id=profile_config_id,
+            input_seeding_id=seed_id,
+            data = data,
+        )
+
+        lindahl_committee = profileLindahlEqualibrium(
+                    profile,
+                    comm_size
+                )
+    
+        data, fractional_committee_id = update_data_for_portioning_rule_fractional_committee(
+                    profile_config_id=profile_config_id,
+                    input_seeding_id=seed_id,
+                    comm_size=comm_size,
+                    rule_name="lindahl_equilibrium",
+                    fractional_committee=lindahl_committee,
+                    data=data,
+                )
+        id_list.append(fractional_committee_id)
+    if doprint: print("")
+
+    save_to_file(filename, data)
+    if doprint: print(f"finished portioning rulels calculations with {profile_config_id}")
+    return id_list
+    
+
+def update_data_for_portioning_rule_fractional_committee(
     profile_config_id: str,
     input_seeding_id: str,
     comm_size: int,
     rule_name: str,
     fractional_committee: list[tuple[Candidate, Fraction]],
-    filename: str = DEFAULT_FILENAME,
-) -> str:
+    data: StoredExperimentData,
+):
     """Save a fractional committee produced by a portioning rule under a committee size bucket."""
     fractional_committee_id = rule_name
 
@@ -863,9 +903,6 @@ def save_portioning_rule_fractional_committee(
         "committee": serialize_fractional_committee(fractional_committee),
     }
 
-    init_file(filename)
-    data = load_file(filename)
-
     try:
         profile_config = _get_profile_config(data, profile_config_id)
         input_seeding = _get_input_seeding(profile_config, input_seeding_id)
@@ -874,6 +911,30 @@ def save_portioning_rule_fractional_committee(
 
     fractional_committees = _get_fractional_committees_for_comm_size(input_seeding, comm_size)
     fractional_committees[fractional_committee_id] = fractional_committee_record
+    
+    return (data, fractional_committee_id)
+
+def save_portioning_rule_fractional_committee(
+    profile_config_id: str,
+    input_seeding_id: str,
+    comm_size: int,
+    rule_name: str,
+    fractional_committee: list[tuple[Candidate, Fraction]],
+    filename: str = DEFAULT_FILENAME,
+) -> str:
+    """Save a fractional committee produced by a portioning rule under a committee size bucket."""
+    
+    init_file(filename)
+    data = load_file(filename)
+
+    data, fractional_committee_id = update_data_for_portioning_rule_fractional_committee(
+        profile_config_id,
+        input_seeding_id,
+        comm_size,
+        rule_name,
+        fractional_committee,
+        data,
+        )
     save_to_file(filename, data)
     return fractional_committee_id
 
@@ -943,6 +1004,61 @@ def gen_result_properties_and_save(
         filename=filename,
         data=data,
     )
+
+def run_algorithms_for_seeds_and_gen_properties_batch(
+    input_config_id: str,
+    input_seeding_ids: list[str],
+    configs: list[AlgorithmResultMetadata],
+    filename: str = DEFAULT_FILENAME,
+    doprint: bool = False,
+):
+    """
+    Run multiple algorithms on a seeded input, compute their properties, and save everything in batch.
+    
+    Args:
+        input_config_id: Profile configuration ID
+        input_seeding_id: Seeding ID for the input
+        configs: List of algorithm configurations
+        filename: File to save to
+    """
+    init_file(filename)
+
+    algorithm_result_ids = []
+    if doprint: print(f"do algorithm runs for {input_config_id}")
+    batch_size = 10
+    for i in range(ceil(len(input_seeding_ids)/batch_size)):
+        if doprint: print(f"{datetime.now().isoformat()} - start batch {i} with seeds: ")
+        data = load_file(filename)
+        for seed_id in input_seeding_ids[i*batch_size: min((i+1)*batch_size, len(input_config_id))]:
+            if doprint: print(f"{seed_id}, ", end="")
+            for config in configs:
+
+
+                result = run_algorithm_and_save_from_config(
+                    input_config_id=input_config_id,
+                    input_seeding_id=seed_id,
+                    config=config,
+                    file_name=filename,
+                    data=data,
+                )
+                if isinstance(result, tuple):
+                    alg_result_id, data = result
+                else:
+                    alg_result_id = result
+                algorithm_result_ids.append(alg_result_id)
+            
+            for algorithm_result_id in algorithm_result_ids:
+                data = gen_result_properties_and_save(
+                    profile_config_id=input_config_id,
+                    input_seeding_id=seed_id,
+                    algorithm_result_id=algorithm_result_id,
+                    filename=filename,
+                    data=data,
+                )
+        if doprint: print("")
+            
+        save_to_file(filename, data)
+        if doprint: print(f"finished all seeds for {input_config_id}")
 
 
 def run_algorithms_and_gen_properties_batch(
@@ -1284,6 +1400,19 @@ def load_result_lottery(
         List of WeightedCandidateSet objects
     """
     data = load_file(filename)
+    return load_result_lottery_from_data(
+        profile_config_id=profile_config_id,
+        input_seeding_id=input_seeding_id,
+        algorithm_result_id=algorithm_result_id,
+        data=data,
+    )
+
+def load_result_lottery_from_data(
+    profile_config_id: str,
+    input_seeding_id: str,
+    algorithm_result_id: str,
+    data: StoredExperimentData,
+) -> list[WeightedCandidateSet]:
     try:
         profile_config = _get_profile_config(data, profile_config_id)
         input_seeding = _get_input_seeding(profile_config, input_seeding_id)
@@ -1292,7 +1421,7 @@ def load_result_lottery(
     except KeyError as exc:
         raise ValueError(
             f"Failed to load result lottery '{profile_config_id}/{input_seeding_id}/"
-            f"{algorithm_result_id}' from '{filename}': {exc}"
+            f"{algorithm_result_id}' from given data: {exc}"
         )
     if "lottery" not in algorithm_result:
         raise ValueError(
