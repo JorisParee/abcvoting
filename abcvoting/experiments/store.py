@@ -1027,12 +1027,13 @@ def run_algorithms_for_seeds_and_gen_properties_batch(
     if doprint: print(f"do algorithm runs for {input_config_id}")
     batch_size = 10
     for i in range(ceil(len(input_seeding_ids)/batch_size)):
-        if doprint: print(f"{datetime.now().isoformat()} - start batch {i} with seeds: ")
+        if doprint: print(f"{datetime.now().isoformat()} - start batch {i} with seeds: should be seeds: {input_seeding_ids[(i*batch_size): min(((i+1)*batch_size), len(input_config_id))]}")
+
         data = load_file(filename)
-        for seed_id in input_seeding_ids[i*batch_size: min((i+1)*batch_size, len(input_config_id))]:
+
+        for seed_id in input_seeding_ids[(i*batch_size): min(((i+1)*batch_size), len(input_config_id))]:
             if doprint: print(f"{seed_id}, ", end="")
             for config in configs:
-
 
                 result = run_algorithm_and_save_from_config(
                     input_config_id=input_config_id,
