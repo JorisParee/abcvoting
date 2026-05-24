@@ -394,6 +394,9 @@ class Rule:
                 elif "softmax-g-sampling" in options:
                     _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_gjcr_like_g)
                     options.remove("softmax-g-sampling")
+                elif "softmax-logn-ratio-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.mes_gl_for_logn)
+                    options.remove("softmax-logn-ratio-sampling")
                 
                 if  any(len(option) > 0 for option in options): 
                     raise ValueError(f"options passed in rule_id string that are not used, {options}")
@@ -407,6 +410,26 @@ class Rule:
                 self.exhaustive_possible = True
                 options = rule_id[len("randomized-softmax-sequential-phragmen"):].split("_")
                 _compute_fct = compute_softmax_seq_phragmen
+
+                if "uniform-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.uniform)
+                    options.remove("uniform-sampling")
+                elif "softmax-gl-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_generalized_gl)
+                    options.remove("softmax-gl-sampling")
+                elif "softmax-g-sampling" in options:
+                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_gjcr_like_g)
+                    options.remove("softmax-g-sampling")
+                elif "softmax-logn-ratio-sampling" in options:
+                    if "free-small-committee" in options or "free-full-committee" in options:
+                        _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.phragmen_nolevel_gl_for_logn)
+                    elif "leveled-small-committee" in options or "leveled-full-committee" in options:
+                        _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.phragmen_gl_for_logn)
+                    else:
+                        raise ValueError(f"Unsure which sampling function to use for logn ratio request with unspecified/unknown level usage: {rule_id}")
+                    options.remove("softmax-logn-ratio-sampling")
+
+
                 if "free-small-committee" in options:
                     _compute_fct = functools.partial(_compute_fct, level_option = LevelOption.onlyKN )
                     options.remove("free-small-committee")
@@ -434,15 +457,7 @@ class Rule:
                     _compute_fct = functools.partial(_compute_fct, priceability_limitation = True)
                     options.remove("priceablitiy-limitation")
 
-                if "uniform-sampling" in options:
-                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.uniform)
-                    options.remove("uniform-sampling")
-                elif "softmax-gl-sampling" in options:
-                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_generalized_gl)
-                    options.remove("softmax-gl-sampling")
-                elif "softmax-g-sampling" in options:
-                    _compute_fct = functools.partial(_compute_fct, sampling_distribution = SamplingDistribution.reversed_gjcr_like_g)
-                    options.remove("softmax-g-sampling")
+
                     
                 if any(len(option) > 0 for option in options): 
                     raise ValueError(f"options passed in rule_id string that are not used, {options}")
@@ -4869,6 +4884,9 @@ class SamplingDistribution(Enum):
     reversed_generalized_gl = "reversed-generalized-gl"
     uniform = "uniform"
     direct_property = "direct_property"
+    mes_gl_for_logn = "mes_gl_for_logn"
+    phragmen_gl_for_logn = "phragmen_gl_for_logn"
+    phragmen_nolevel_gl_for_logn = "phragmen_nolevel_gl_for_logn"
 
 _sentinal = object()
 
@@ -4929,7 +4947,7 @@ def softmax_branching_algorithm(
     elif isinstance(odds_function, SamplingDistribution):
         transform_probabilities_enum: SamplingDistribution = odds_function
         if transform_probabilities_enum == SamplingDistribution.uniform:
-            transform_probabilities_function = lambda values, _, __: [Fraction(1) for x in values]
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(1) for x in values]
         elif transform_probabilities_enum == SamplingDistribution.gjcr_like_g:
             a = decimal.Decimal(((committeesize * ( committeesize + 1))/(n))*math.log(n * 1))
             transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** ((decimal.Decimal(x.numerator)/decimal.Decimal(x.denominator)) * a )) for x in values]
@@ -4942,6 +4960,24 @@ def softmax_branching_algorithm(
             transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** ((decimal.Decimal(x.denominator)/ decimal.Decimal(x.numerator)) * committeesize * (decimal.Decimal(level.numerator)/decimal.Decimal(level.denominator)) * decimal.Decimal(math.log(n)))) for x in values]
         elif transform_probabilities_enum == SamplingDistribution.direct_property:
             transform_probabilities_function = lambda values, level, iteration: values
+        elif transform_probabilities_enum == SamplingDistribution.mes_gl_for_logn:
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** (
+                (decimal.Decimal(x.numerator)/decimal.Decimal(x.denominator)) * (
+                    ((committeesize - iteration) * (decimal.Decimal(n.numerator)/decimal.Decimal(n.denominator)) * ((committeesize - iteration)-1)) / (-1*committeesize)
+                    ) * decimal.Decimal(math.log(n))
+                    )) for x in values]
+        elif transform_probabilities_enum == SamplingDistribution.phragmen_gl_for_logn: 
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** (
+                (decimal.Decimal(x.numerator)/decimal.Decimal(x.denominator)) * (
+                    ((decimal.Decimal(n.numerator)/decimal.Decimal(n.denominator))*-1) 
+                    ) * (decimal.Decimal(math.log(n)))
+                    )) for x in values]
+        elif transform_probabilities_enum == SamplingDistribution.phragmen_nolevel_gl_for_logn: 
+            transform_probabilities_function = lambda values, level, iteration: [Fraction(decimal.Decimal(math.e) ** (
+                (decimal.Decimal(x.numerator)/decimal.Decimal(x.denominator)) * (
+                    ((decimal.Decimal(n.numerator)/(decimal.Decimal(n.denominator) * committeesize)) * -1 )
+                    ) * (decimal.Decimal(math.log(n)))
+                    )) for x in values]
 
 
     # Replace the list-based queue with a deque + dicts for O(1) lookups and accumulation.

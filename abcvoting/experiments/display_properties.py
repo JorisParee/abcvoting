@@ -327,7 +327,7 @@ def generate_properties_datatable(
             algorithms_config_ids += algorithms_config_ids_exist
         if "SOFTMAX_ALL" in initial_algorithms_config_ids:
             algorithms_config_ids = [alg for alg in algorithms_config_ids if alg != "SOFTMAX_ALL"]
-            algorithms_config_ids += [alg for alg in algorithms_config_ids_exist if "softmax-gl-sampling" in alg or "gjcr-sampling" in alg]
+            algorithms_config_ids += [alg for alg in algorithms_config_ids_exist if "softmax-gl-sampling" in alg or "gjcr-sampling" in alg or "softmax-logn-ratio-sampling" in alg]
         if "UNIFORM_ALL" in initial_algorithms_config_ids:
             algorithms_config_ids = [alg for alg in algorithms_config_ids if alg != "UNIFORM_ALL"]
             algorithms_config_ids += [alg for alg in algorithms_config_ids_exist if "uniform-sampling" in alg]
