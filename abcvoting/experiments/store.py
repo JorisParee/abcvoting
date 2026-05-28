@@ -1024,7 +1024,7 @@ def run_algorithms_for_seeds_and_gen_properties_batch(
     init_file(filename)
 
     algorithm_result_ids = []
-    if doprint: print(f"do algorithm runs for {input_config_id}")
+    if doprint: print(f"do algorithm runs for {input_config_id} with seed {input_seeding_ids}")
     batch_size = 10
     for i in range(ceil(len(input_seeding_ids)/batch_size)):
         if doprint: print(f"{datetime.now().isoformat()} - start batch {i} with seeds: should be seeds: {input_seeding_ids[(i*batch_size): min(((i+1)*batch_size), len(input_config_id))]}")
