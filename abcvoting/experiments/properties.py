@@ -2,6 +2,7 @@
 import functools
 import math
 from typing import Callable, Literal
+from abcvoting.abcrules import Rule
 from abcvoting.experiments.calculate_lindahl import compute_lindahl_equilibrium
 from abcvoting.preferences import Profile
 from abcvoting.misc import CandidateSet
@@ -96,6 +97,26 @@ def expected_PAV_score(result: list[WeightedCandidateSet], profile: Profile):
         raise ValueError("Total weight of the result is 0, cannot calculate average comm size.")
     PAVscore = sum(wc.weight * float(thiele_score("pav", profile, wc.candidateSet)) for wc in result)
     return float(PAVscore / total_weight)
+
+def optimal_PAV_score(profile: Profile, committee_size: int):
+    rule = Rule(rule_id="pav")
+    optimal_comm: list[CandidateSet] = rule.compute(profile, committee_size, resolute=True)# type: ignore
+    optimal_score = thiele_score(scorefct_id="pav", profile=profile, committee=optimal_comm[0])
+    return float(optimal_score)
+
+def expected_PAV_fraction_of_optimal(result: list[WeightedCandidateSet], profile: Profile, comm_size: int, optimal_score: float | None):
+    total_weight = sum(wc.weight for wc in result)
+    if optimal_score is None:
+        optimal_score = float(optimal_PAV_score(profile, comm_size))
+
+    if total_weight == 0:
+        raise ValueError("Total weight of the result is 0, cannot calculate average comm size.")
+    PAVscore = sum(wc.weight * float(thiele_score("pav", profile, wc.candidateSet)) for wc in result)
+    PAVscore = float(PAVscore / total_weight)
+
+    opt_fraction = PAVscore / optimal_score
+    return opt_fraction
+
 
 
 
