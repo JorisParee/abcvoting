@@ -90,4 +90,5 @@ benchmark
 experiments/experiment_data/*
 **/experiments/experiment_data/*
 !**/experiments/experiment_data/datagen_new_params*
+!**/experiments/experiment_data/datagen_new_softmax*
 *_export.csv

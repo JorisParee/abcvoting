@@ -10,6 +10,7 @@ from abcvoting.randomized import Candidate, WeightedCandidateSet
 from fractions import Fraction
 from abcvoting.properties import check_EJR_plus, check_priceability
 from abcvoting.scores import thiele_score
+from abcvoting.properties import check_FJR
 
 # Profile properties ----------------------------------------------
 
@@ -180,6 +181,13 @@ def EJRplus_fraction(result: list[WeightedCandidateSet],
                      profile: Profile
                      ) -> Fraction:
     return property_overlap_fraction(result, functools.partial(check_EJR_plus, profile))
+
+
+def FJRplus_fraction(result: list[WeightedCandidateSet],
+                     profile: Profile
+                     ) -> Fraction:
+    return property_overlap_fraction(result, functools.partial(check_FJR, profile))
+
 
 def priceable_fraction(result: list[WeightedCandidateSet],
                        profile: Profile) -> Fraction:
