@@ -1190,6 +1190,7 @@ def make_violin_fig(values: list[float], y_range: tuple[float, float] | None = N
     if not show_y_axis:
         ax.set_yticks([])
 
+    ax.set_xticks([])
 
     # Apply shared y-axis range if provided
     if y_range is not None:
