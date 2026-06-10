@@ -91,4 +91,5 @@ experiments/experiment_data/*
 **/experiments/experiment_data/*
 !**/experiments/experiment_data/datagen_new_params*
 !**/experiments/experiment_data/datagen_new_softmax*
+!**/experiments/experiment_data/datagen_thesis*
 *_export.csv

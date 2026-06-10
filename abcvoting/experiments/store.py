@@ -1033,6 +1033,8 @@ def run_algorithms_for_seeds_and_gen_properties_batch(
 
         for seed_id in input_seeding_ids[(i*batch_size): min(((i+1)*batch_size), len(input_seeding_ids))]:
             if doprint: print(f"{seed_id}, ", end="")
+            batch_result_ids = []
+
             for config in configs:
 
                 result = run_algorithm_and_save_from_config(
@@ -1047,8 +1049,9 @@ def run_algorithms_for_seeds_and_gen_properties_batch(
                 else:
                     alg_result_id = result
                 algorithm_result_ids.append(alg_result_id)
+                batch_result_ids.append(alg_result_id)
             
-            for algorithm_result_id in algorithm_result_ids:
+            for algorithm_result_id in batch_result_ids:
                 data = gen_result_properties_and_save(
                     profile_config_id=input_config_id,
                     input_seeding_id=seed_id,
