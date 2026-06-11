@@ -118,6 +118,14 @@ def expected_PAV_fraction_of_optimal(result: list[WeightedCandidateSet], profile
     opt_fraction = PAVscore / optimal_score
     return opt_fraction
 
+def minimal_PAV_fraction_of_optimal(result: list[WeightedCandidateSet], profile: Profile, comm_size: int, optimal_score: float | None):
+    if optimal_score is None:
+        optimal_score = float(optimal_PAV_score(profile, comm_size))
+
+    PAVscore = min(float(thiele_score("pav", profile, wc.candidateSet)) for wc in result if wc.weight >= 0.01)
+
+    min_fraction = PAVscore / optimal_score
+    return min_fraction
 
 
 
