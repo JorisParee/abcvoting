@@ -5416,7 +5416,7 @@ def _softmax_seq_phragmen(
     load_levels_minimal = [Fraction(committeesize, n)]
     load_levels_small = [Fraction(committeesize, n), committeesize * n + 1 ]
     load_levels_medium = [Fraction(level, n) for level in range(1, committeesize + 1)]
-    load_levels_all = [Fraction(level, n) for level in range(1, committeesize * n + 1)]
+    load_levels_all = [Fraction(level, n) for level in range(1, committeesize * n + 2)]
 
     if level_option == LevelOption.onlyKN:
         levels = load_levels_minimal
@@ -5479,7 +5479,7 @@ def _softmax_seq_phragmen(
         while len(rich) > 0:
             poor_budget: Fraction | Literal[0] = sum(Fraction( (limit - load_situation[v]) * profile[v].weight) for v in poor)
             _q: Fraction = Fraction(1 - poor_budget, sum(profile[v].weight for v in rich))
-            new_poor = {v for v in rich if (limit - load_situation[v]) + _q > limit}
+            new_poor = {v for v in rich if load_situation[v] + _q > limit}
 
             if len(new_poor) == 0:
                 return {vi: min(load_situation[vi] + _q, limit) if vi in contributers else load_situation[vi] for vi, v in enumerate(profile)}
