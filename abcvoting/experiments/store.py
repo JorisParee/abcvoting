@@ -614,11 +614,15 @@ def save_input(
         profile_config[INPUT_SEEDINGS_KEY] = {}
 
     seedings = profile_config[INPUT_SEEDINGS_KEY]
-    if input_seeding_id in seedings:
+    existing_input = seedings.get(input_seeding_id)
+    if existing_input is not None:
         print(
             f"Input with id {input_seeding_id} already exists "
             f"in '{profile_config_id}'. Overwriting."
         )
+        seeded_input["comm_size"] = existing_input.get("comm_size", {})
+        if seeded_input["positions"] is None:
+            seeded_input["positions"] = existing_input.get("positions")
 
     seedings[input_seeding_id] = seeded_input
     
