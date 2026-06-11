@@ -1,98 +1,50 @@
-;0;1;2;3;4
-0;;;90;99;effective size
-1;softmax-GJCR;uniform square;3.38;5.79;3.3822034799315417
-2;softmax-GJCR;overlapping squares;1.59;2.09;1.5551588461097154
-3;softmax-GJCR;asymetric gausian;3.47;5.82;3.4215776957214867
-4;softmax-GJCR;asymetric distinct gausian;3.14;5.74;3.1405347968518447
-5;softmax-GJCR;resampling;1.86;2.79;1.893644400474455
-6;softmax-GJCR;disjoint resampling;4.1;8.62;4.103990730471801
-7;softmax-GJCR;impartial;5.02;12.08;4.891520889704905
-8;softmax-GJCR;average;3.222857142857143;6.132857142857143;3.1983758341808213
-9;softmin-MES;uniform square;9.71;12.49;10.483851653869463
-10;softmin-MES;overlapping squares;2.1;2.24;2.025590863451648
-11;softmin-MES;asymetric gausian;7.19;9.91;7.246947252275151
-12;softmin-MES;asymetric distinct gausian;8.79;10.85;9.50022735934051
-13;softmin-MES;resampling;1.01;1.01;1.0098254986717259
-14;softmin-MES;disjoint resampling;11.97;18.75;12.464879477860677
-15;softmin-MES;impartial;16.83;24.55;16.14807497380588
-16;softmin-MES;average;8.228571428571428;11.4;8.411342439896435
-17;softmin-Phragmen <br> (small leveled, cumulative load);uniform square;3.96;6.05;3.961531391390268
-18;softmin-Phragmen <br> (small leveled, cumulative load);overlapping squares;1.96;2.6;1.8606400220689934
-19;softmin-Phragmen <br> (small leveled, cumulative load);asymetric gausian;7.43;13.54;7.2888172637042326
-20;softmin-Phragmen <br> (small leveled, cumulative load);asymetric distinct gausian;4.51;7.02;4.480726412699295
-21;softmin-Phragmen <br> (small leveled, cumulative load);resampling;1.0;1.01;1.003443260478208
-22;softmin-Phragmen <br> (small leveled, cumulative load);disjoint resampling;4.97;8.65;4.989892975750022
-23;softmin-Phragmen <br> (small leveled, cumulative load);impartial;11.94;24.65;11.173598606996322
-24;softmin-Phragmen <br> (small leveled, cumulative load);average;5.11;9.074285714285715;4.965521419012477
-25;softmin-Phragmen <br> (leveled, cumulative load);uniform square;4.75;8.72;4.602165976761899
-26;softmin-Phragmen <br> (leveled, cumulative load);overlapping squares;1.46;1.92;1.4457182303245582
-27;softmin-Phragmen <br> (leveled, cumulative load);asymetric gausian;6.7;14.14;6.5788429412646225
-28;softmin-Phragmen <br> (leveled, cumulative load);asymetric distinct gausian;4.39;7.66;4.417153636869929
-29;softmin-Phragmen <br> (leveled, cumulative load);resampling;1.6;2.17;1.602532880141657
-30;softmin-Phragmen <br> (leveled, cumulative load);disjoint resampling;5.61;10.96;5.679019589228331
-31;softmin-Phragmen <br> (leveled, cumulative load);impartial;15.5;36.36;14.941187179283055
-32;softmin-Phragmen <br> (leveled, cumulative load);average;5.715714285714285;11.704285714285714;5.60951720483915
-33;softmin-Phragmen <br> (leveled, individual load);uniform square;5.33;9.5;5.419058494958529
-34;softmin-Phragmen <br> (leveled, individual load);overlapping squares;1.75;2.27;1.6842351836350278
-35;softmin-Phragmen <br> (leveled, individual load);asymetric gausian;9.1;17.07;9.134392272395063
-36;softmin-Phragmen <br> (leveled, individual load);asymetric distinct gausian;4.94;8.28;5.0250897725648
-37;softmin-Phragmen <br> (leveled, individual load);resampling;1.5;2.19;1.5038178693464976
-38;softmin-Phragmen <br> (leveled, individual load);disjoint resampling;7.85;13.3;8.048985553228128
-39;softmin-Phragmen <br> (leveled, individual load);impartial;17.55;37.95;17.46664862073778
-40;softmin-Phragmen <br> (leveled, individual load);average;6.86;12.937142857142858;6.897461109552261
-41;softmin-Phragmen <br> (no levels, cumulative load);uniform square;47.13;94.58;47.936538251618146
-42;softmin-Phragmen <br> (no levels, cumulative load);overlapping squares;7.84;19.48;7.522804857174166
-43;softmin-Phragmen <br> (no levels, cumulative load);asymetric gausian;56.39;105.85;58.827855437627086
-44;softmin-Phragmen <br> (no levels, cumulative load);asymetric distinct gausian;31.08;61.46;32.671503397871945
-45;softmin-Phragmen <br> (no levels, cumulative load);resampling;5.28;21.74;5.7689128023561045
-46;softmin-Phragmen <br> (no levels, cumulative load);disjoint resampling;52.56;114.3;56.15583201245531
-47;softmin-Phragmen <br> (no levels, cumulative load);impartial;127.33;203.2;136.05824597505824
-48;softmin-Phragmen <br> (no levels, cumulative load);average;46.80142857142857;88.65857142857143;49.27738467630872
-49;softmax-GJCR;uniform square;7.14;8.55;7.605376597068812
-50;softmax-GJCR;overlapping squares;2.05;2.06;2.028796367237179
-51;softmax-GJCR;asymetric gausian;5.08;5.39;5.252964828519092
-52;softmax-GJCR;asymetric distinct gausian;6.8;7.29;7.172421766125968
-53;softmax-GJCR;resampling;1.43;1.43;1.43
-54;softmax-GJCR;disjoint resampling;12.34;15.73;13.689185957669608
-55;softmax-GJCR;impartial;34.18;44.87;37.9677156774469
-56;softmax-GJCR;average;9.86;12.188571428571429;10.73520874200965
-57;softmin-MES;uniform square;9.83;12.5;10.554091311313366
-58;softmin-MES;overlapping squares;2.19;2.24;2.146891593012214
-59;softmin-MES;asymetric gausian;8.08;10.19;8.359163396449624
-60;softmin-MES;asymetric distinct gausian;9.7;10.93;10.41847641797329
-61;softmin-MES;resampling;1.01;1.01;1.008898815748423
-62;softmin-MES;disjoint resampling;13.52;19.55;14.55892885505868
-63;softmin-MES;impartial;17.66;25.1;17.143372986064076
-64;softmin-MES;average;8.855714285714285;11.645714285714286;9.169974767945668
-65;softmin-Phragmen <br> (small leveled, cumulative load);uniform square;5.71;7.2;5.7268861387016985
-66;softmin-Phragmen <br> (small leveled, cumulative load);overlapping squares;2.44;2.77;2.3586804233764775
-67;softmin-Phragmen <br> (small leveled, cumulative load);asymetric gausian;11.62;17.07;11.767368136892241
-68;softmin-Phragmen <br> (small leveled, cumulative load);asymetric distinct gausian;6.85;8.19;6.9931709172669345
-69;softmin-Phragmen <br> (small leveled, cumulative load);resampling;1.0;1.01;1.0018911009346585
-70;softmin-Phragmen <br> (small leveled, cumulative load);disjoint resampling;7.28;10.54;7.313197267591692
-71;softmin-Phragmen <br> (small leveled, cumulative load);impartial;23.25;35.2;23.47383770167987
-72;softmin-Phragmen <br> (small leveled, cumulative load);average;8.307142857142857;11.711428571428572;8.376433098063368
-73;softmin-Phragmen <br> (leveled, cumulative load);uniform square;7.37;11.92;7.3548034031497185
-74;softmin-Phragmen <br> (leveled, cumulative load);overlapping squares;1.86;2.28;1.7773944249585643
-75;softmin-Phragmen <br> (leveled, cumulative load);asymetric gausian;13.04;22.5;13.321603843048015
-76;softmin-Phragmen <br> (leveled, cumulative load);asymetric distinct gausian;7.42;10.62;7.612658328598092
-77;softmin-Phragmen <br> (leveled, cumulative load);resampling;1.98;2.35;1.9175555579556245
-78;softmin-Phragmen <br> (leveled, cumulative load);disjoint resampling;8.9;14.62;9.196605245418233
-79;softmin-Phragmen <br> (leveled, cumulative load);impartial;38.62;64.57;41.0950382708224
-80;softmin-Phragmen <br> (leveled, cumulative load);average;11.312857142857142;18.408571428571427;11.75366558199295
-81;softmin-Phragmen <br> (leveled, individual load);uniform square;10.82;17.7;10.573181610149682
-82;softmin-Phragmen <br> (leveled, individual load);overlapping squares;2.05;2.61;1.9960836981789871
-83;softmin-Phragmen <br> (leveled, individual load);asymetric gausian;14.79;27.36;14.605681983237666
-84;softmin-Phragmen <br> (leveled, individual load);asymetric distinct gausian;7.29;10.55;7.492598342258457
-85;softmin-Phragmen <br> (leveled, individual load);resampling;2.05;2.73;1.9945941175075654
-86;softmin-Phragmen <br> (leveled, individual load);disjoint resampling;14.16;22.23;14.51366975994599
-87;softmin-Phragmen <br> (leveled, individual load);impartial;62.97;105.01;62.591542778576176
-88;softmin-Phragmen <br> (leveled, individual load);average;16.304285714285715;26.884285714285713;16.252478898550645
-89;softmin-Phragmen <br> (no levels, cumulative load);uniform square;117.39;161.08;131.67514838340995
-90;softmin-Phragmen <br> (no levels, cumulative load);overlapping squares;63.85;96.77;69.0196054014695
-91;softmin-Phragmen <br> (no levels, cumulative load);asymetric gausian;134.66;191.06;150.8934134523996
-92;softmin-Phragmen <br> (no levels, cumulative load);asymetric distinct gausian;94.1;131.53;105.92249840460872
-93;softmin-Phragmen <br> (no levels, cumulative load);resampling;49.76;95.66;42.57966682538374
-94;softmin-Phragmen <br> (no levels, cumulative load);disjoint resampling;131.25;197.6;147.3698842317877
-95;softmin-Phragmen <br> (no levels, cumulative load);impartial;169.15;224.49;195.64248101174329
-96;softmin-Phragmen <br> (no levels, cumulative load);average;108.59428571428572;156.8842857142857;120.44324253011463
+;0;1;2;3;4;5;6;7;8
+0;;uniform square;overlapping squares;asymetric gausian;asymetric distinct gausian;resampling;disjoint resampling;impartial;average
+1;;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR
+2;90;3.38;1.59;3.47;3.14;1.86;4.1;5.02;3.222857142857143
+3;99;5.79;2.09;5.82;5.74;2.79;8.62;12.08;6.132857142857143
+4;effective size;3.3822034799315417;1.5551588461097154;3.4215776957214867;3.1405347968518447;1.893644400474455;4.103990730471801;4.891520889704905;3.1983758341808213
+5;;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES
+6;90;9.71;2.1;7.19;8.79;1.01;11.97;16.83;8.228571428571428
+7;99;12.49;2.24;9.91;10.85;1.01;18.75;24.55;11.4
+8;effective size;10.483851653869463;2.025590863451648;7.246947252275151;9.50022735934051;1.0098254986717259;12.464879477860677;16.14807497380588;8.411342439896435
+9;;softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load)
+10;90;3.96;1.96;7.43;4.51;1.0;4.97;11.94;5.11
+11;99;6.05;2.6;13.54;7.02;1.01;8.65;24.65;9.074285714285715
+12;effective size;3.961531391390268;1.8606400220689934;7.2888172637042326;4.480726412699295;1.003443260478208;4.989892975750022;11.173598606996322;4.965521419012477
+13;;softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load)
+14;90;4.75;1.46;6.7;4.39;1.6;5.61;15.5;5.715714285714285
+15;99;8.72;1.92;14.14;7.66;2.17;10.96;36.36;11.704285714285714
+16;effective size;4.602165976761899;1.4457182303245582;6.5788429412646225;4.417153636869929;1.602532880141657;5.679019589228331;14.941187179283055;5.60951720483915
+17;;softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load)
+18;90;5.33;1.75;9.1;4.94;1.5;7.85;17.55;6.86
+19;99;9.5;2.27;17.07;8.28;2.19;13.3;37.95;12.937142857142858
+20;effective size;5.419058494958529;1.6842351836350278;9.134392272395063;5.0250897725648;1.5038178693464976;8.048985553228128;17.46664862073778;6.897461109552261
+21;;softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load)
+22;90;47.13;7.84;56.39;31.08;5.28;52.56;127.33;46.80142857142857
+23;99;94.58;19.48;105.85;61.46;21.74;114.3;203.2;88.65857142857143
+24;effective size;47.936538251618146;7.522804857174166;58.827855437627086;32.671503397871945;5.7689128023561045;56.15583201245531;136.05824597505824;49.27738467630872
+25;;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR;softmax-GJCR
+26;90;7.14;2.05;5.08;6.8;1.43;12.34;34.18;9.86
+27;99;8.55;2.06;5.39;7.29;1.43;15.73;44.87;12.188571428571429
+28;effective size;7.605376597068812;2.028796367237179;5.252964828519092;7.172421766125968;1.43;13.689185957669608;37.9677156774469;10.73520874200965
+29;;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES;softmin-MES
+30;90;9.83;2.19;8.08;9.7;1.01;13.52;17.66;8.855714285714285
+31;99;12.5;2.24;10.19;10.93;1.01;19.55;25.1;11.645714285714286
+32;effective size;10.554091311313366;2.146891593012214;8.359163396449624;10.41847641797329;1.008898815748423;14.55892885505868;17.143372986064076;9.169974767945668
+33;;softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load);softmin-Phragmen <br> (small leveled, cumulative load)
+34;90;5.71;2.44;11.62;6.85;1.0;7.28;23.25;8.307142857142857
+35;99;7.2;2.77;17.07;8.19;1.01;10.54;35.2;11.711428571428572
+36;effective size;5.7268861387016985;2.3586804233764775;11.767368136892241;6.9931709172669345;1.0018911009346585;7.313197267591692;23.47383770167987;8.376433098063368
+37;;softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load);softmin-Phragmen <br> (leveled, cumulative load)
+38;90;7.37;1.86;13.04;7.42;1.98;8.9;38.62;11.312857142857142
+39;99;11.92;2.28;22.5;10.62;2.35;14.62;64.57;18.408571428571427
+40;effective size;7.3548034031497185;1.7773944249585643;13.321603843048015;7.612658328598092;1.9175555579556245;9.196605245418233;41.0950382708224;11.75366558199295
+41;;softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load);softmin-Phragmen <br> (leveled, individual load)
+42;90;10.82;2.05;14.79;7.29;2.05;14.16;62.97;16.304285714285715
+43;99;17.7;2.61;27.36;10.55;2.73;22.23;105.01;26.884285714285713
+44;effective size;10.573181610149682;1.9960836981789871;14.605681983237666;7.492598342258457;1.9945941175075654;14.51366975994599;62.59154277857617;16.252478898550645
+45;;softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load);softmin-Phragmen <br> (no levels, cumulative load)
+46;90;117.39;63.85;134.66;94.1;49.76;131.25;169.15;108.59428571428572
+47;99;161.08;96.77;191.06;131.53;95.66;197.6;224.49;156.8842857142857
+48;effective size;131.67514838340995;69.0196054014695;150.8934134523996;105.92249840460872;42.57966682538374;147.3698842317877;195.64248101174329;120.44324253011463
